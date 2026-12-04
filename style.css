@@ -10,7 +10,6 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html, body { height: 100%; }
 html { overflow-y: scroll; } /* always reserve the scrollbar so short and long screens are the same width */
 body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--text); font-size: 16px; }
 /* App-like: long-press doesn't select labels (and open Chrome's word search); typing fields still do. */
@@ -24,7 +23,8 @@ button { cursor: pointer; }
 .muted { color: var(--muted); font-size: 14px; }
 
 .app {
-  max-width: 430px; min-height: 100%; margin: 0 auto;
+  /* small-viewport height: fixed while Chrome's address bar slides, so scrolling doesn't re-lay out the page */
+  max-width: 430px; min-height: 100vh; min-height: 100svh; margin: 0 auto;
   display: flex; flex-direction: column; gap: 10px;
   padding-block: 10px 0;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
@@ -238,6 +238,8 @@ body:has(.app.std) { background: var(--bg); }
 /* the rest of the screens */
 .std .row { border: 0; border-radius: 12px; }
 .std .list .row { min-height: 52px; }
+/* long lists: rows off screen are skipped until they scroll near */
+.std .list > li { content-visibility: auto; contain-intrinsic-size: auto 68px; }
 .std .list button.row:active { background: var(--fill); }
 .std .list .row.on .name { color: var(--accent); }
 .std .avatar { background: var(--accent-soft); color: var(--accent); }
