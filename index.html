@@ -2,9 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Bookstock</title>
+<title>Book Stock</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <div class="app std">
@@ -21,16 +24,22 @@
 </div>
 <div class="toast" hidden></div>
 <script src="books.js?v=1"></script>
-<script>
-// Mock only: everything lives in memory and resets on reload.
-const PEOPLE = ["Temple", "Pannaga", "Rajavel", "Tarun", "Srikanth", "Chaitanya Center"]; // index is the id; Temple and Center have no login
-const TEMPLE = 0, CENTER = 5; // the Center is a shelf: it holds books for their owners, never owes anything of its own (no selling there yet)
+<script type="module">
+// Book Stock. Behaviour follows requirements.md; data lives in Supabase (schema.sql), sign-in as in Book Distribution.
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm";
+const sb = createClient("https://kbpzpwopkfhdbinlyzll.supabase.co", "sb_publishable_yio4Vu7pUTOb3muITLOvVg_gibehp2G",
+  { auth: { flowType: "pkce" } });
+// PEOPLE[id] = name (a sparse array by people id). The Temple and shelves have no login.
+// Shelves (the Center, and any added): hold books for their owners, never owe anything of their own (no selling there yet).
+let PEOPLE = [], TEMPLE = null, SHELVES = new Set(), GUESTS = new Set(); // a guest is a name only (no login)
+const isShelf = p => SHELVES.has(+p);
+const GUEST = p => GUESTS.has(+p) ? ` <span class="tag muted">Guest</span>` : "";
 // Everyone's books sit in piles by whose they are (src): their own, the Temple's (only for whoever took them from the Temple),
 // or the volunteer who owns them. A book's owner is the volunteer who brought it in: their own, or taken from the Temple.
 // kind: lend (from gives to, out of from's pile src; from a volunteer's pile it is a pass: the new holder owes that owner),
 //       return (books back), pay (from pays to for sold books), add (to's own books), out (books from pile src leave: distributed, gifted, lost)
-let entries = []; // starts empty: the demo is played from zero
-let me = 1, tab = "me", person = null, ptab = "between";
+let entries = []; // all entries, oldest first (a sold pay is loaded as its out plus the pay)
+let me = null, tab = "me", person = null, ptab = "between";
 let picking = false, closePick = null; // a book picker screen is open
 
 const $ = s => document.querySelector(s);
@@ -46,7 +55,7 @@ const bookName = id => `${SHORT(B(id))} <span class="lang">${B(id).language}</sp
 const nz = o => Object.entries(o).filter(([, n]) => n);
 const pos = o => Object.entries(o).filter(([, n]) => n > 0);
 const count = o => pos(o).reduce((t, [, n]) => t + n, 0);
-const value = o => pos(o).reduce((t, [id, n]) => t + n * B(id).price, 0); // ponytail: today's price; real app copies the price on the lend day
+const value = o => pos(o).reduce((t, [id, n]) => t + n * B(id).price, 0); // ponytail: today's price (books.js); entry_lines keeps the price on the lend day if that ever matters
 const nb = n => `${n} book${n == 1 ? "" : "s"}`;
 const books = o => pos(o).map(([id, n]) => `${n} ${SHORT(B(id))}${B(id).language == "ENG" ? "" : " " + B(id).language}`).join(", ");
 const ALL = () => Object.fromEntries(BOOKS.map(b => [b.id, Infinity]));
@@ -85,7 +94,7 @@ const onward = (p, src) => Object.entries(S().loans[p] || {}).map(([c, byS]) => 
 const others = () => PEOPLE.map((_, i) => i).filter(i => i != me);
 const who = p => p == me ? "you" : PEOPLE[p];
 const pileName = (holder, src) => src == holder ? "Own" : src == me ? "Yours" : `${PEOPLE[src]}'s`;
-const people = () => others().filter(p => p != CENTER);
+const people = () => others().filter(p => !isShelf(p));
 const pileOrder = holder => ([a], [b]) => (a != holder) - (b != holder) || a - b;
 
 // Where owed books are now: still held, lent on to someone, or sold (their cash is what is owed).
@@ -99,7 +108,8 @@ const heldOf = (holder, lender) => Object.fromEntries(pos(owedBy(lender, holder)
 // Owed books that were sold: only these can be paid for (lent-on ones are paid once that person pays).
 const soldOf = (holder, lender) => Object.fromEntries(pos(owedBy(lender, holder)).map(([id, n]) => [id, whereNow(id, n, holder, lender).sold]));
 // Owed books in three groups: still held, sold, with others (no action). Either side records:
-// the holder sees Return / Pay, the lender sees Take back / Collect cash.
+// the holder sees Return books / Pay cash (held) and Pay (sold); the lender sees Take back books / Take back cash and Collect cash.
+// Cash for held books means they were sold but not marked: it saves the sale and the payment together.
 function loanGroups(holder, lender) {
   const owed = pos(owedBy(lender, holder)).map(([id, n]) => [id, whereNow(id, n, holder, lender)]);
   const held = Object.fromEntries(owed.map(([id, w]) => [id, w.held]));
@@ -109,7 +119,7 @@ function loanGroups(holder, lender) {
   const btn = (act, label) => `<button class="btn soft" data-act="${act}">${label}</button>`;
   return [
     count(held) && `<h2>${iHold ? `${P}'s books with you` : `Your books with ${P}`} · ${count(held)}</h2>${bookList(held)}
-      <div class="acts">${iHold ? btn("return", "Return") : btn("takeback", "Take back")}</div>`,
+      <div class="acts">${iHold ? btn("return", "Return books") + btn("paycash", "Pay cash") : btn("takeback", "Take back books") + btn("takecash", "Take back cash")}</div>`,
     count(sold) && `<h2>${iHold ? "Sold · cash to pay" : `Sold by ${P} · cash to collect`} · ${rs(value(sold))}</h2>${bookList(sold)}
       <div class="acts">${iHold ? btn("pay", "Pay") : btn("collect", "Collect cash")}</div>`,
     on.length && `<h2>With others</h2><ul class="list">${on.map(([id, c, k]) => greyRow(id, k, `With ${who(c)} · ${rs(k * B(id).price)}`)).join("")}</ul>`,
@@ -126,11 +136,11 @@ const bookList = (o, noteFn = () => "") => `<ul class="list">${nz(o).map(([id, n
 function phrase(e) {
   const P = i => PEOPLE[i];
   const amt = rs(value(e.lines));
-  if (e.from == CENTER || e.to == CENTER) {
-    const whose = e.src == me ? "yours" : e.src == e.from ? "own books" : `${P(e.src)}'s`;
-    if (e.kind == "lend" && e.to == CENTER) return e.from == me ? "Put at Center" + (e.src != me ? ` (${P(e.src)}'s)` : "") : `${P(e.from)} put ${whose} at Center`;
-    if (e.kind == "lend") return e.to == me ? `Took ${whose} from Center` : `${P(e.to)} took ${whose} from Center`;
-    if (e.kind == "return") return e.to == me ? "Took back from Center" : `${P(e.to)} took back from Center`;
+  if (isShelf(e.from) || isShelf(e.to)) {
+    const whose = e.src == me ? "yours" : e.src == e.from ? "own books" : `${P(e.src)}'s`, sh = P(isShelf(e.to) ? e.to : e.from);
+    if (e.kind == "lend" && isShelf(e.to)) return e.from == me ? `Put at ${sh}` + (e.src != me ? ` (${P(e.src)}'s)` : "") : `${P(e.from)} put ${whose} at ${sh}`;
+    if (e.kind == "lend") return e.to == me ? `Took ${whose} from ${sh}` : `${P(e.to)} took ${whose} from ${sh}`;
+    if (e.kind == "return") return e.to == me ? `Took back from ${sh}` : `${P(e.to)} took back from ${sh}`;
   }
   const whose = e.from == me && e.src != null && e.src != me ? ` (${P(e.src)}'s)` : "";
   const pass = e.kind == "lend" && e.src != e.from && e.src != TEMPLE;
@@ -152,8 +162,12 @@ const historyList = list => `<ul class="list">${list.slice().reverse().map(e => 
 const kRs = n => n >= 1000 ? `₹${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : rs(n);
 function owesMap() {
   const W = 360, H = 310, cx = W / 2, cy = 150, R = 118, r = 22;
-  const ids = PEOPLE.map((_, i) => i).filter(i => i != CENTER), at = {};
+  const ids = PEOPLE.map((_, i) => i).filter(i => !isShelf(i)), at = {};
   ids.forEach((p, k) => { const t = -Math.PI / 2 + k * 2 * Math.PI / ids.length; at[p] = [cx + R * Math.cos(t), cy + R * Math.sin(t)]; });
+  // Centre the drawing (circles and the names under them): with few people the circle's points sit off-centre.
+  const xs = ids.map(p => at[p][0]), ys = ids.map(p => at[p][1]);
+  const mx = W / 2 - (Math.min(...xs) + Math.max(...xs)) / 2, my = H / 2 - (Math.min(...ys) - r + Math.max(...ys) + r + 18) / 2;
+  ids.forEach(p => { at[p][0] += mx; at[p][1] += my; });
   const edges = [];
   ids.forEach(a => ids.forEach(b => { const v = value(owedBy(a, b)); if (a != b && v) edges.push({ from: b, to: a, v }); }));
   const lines = edges.map(({ from, to, v }) => {
@@ -169,12 +183,12 @@ function owesMap() {
     <text class="nm" x="${at[i][0]}" y="${at[i][1] + r + 14}">${n}</text></g>`).join("");
   return `<svg class="omap" viewBox="0 0 ${W} ${H}" role="img" aria-label="Who pays whom">
     <defs>${["", "m"].map(k => `<marker id="ah${k}" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z"/></marker>`).join("")}</defs>
-    ${lines}${nodes}</svg><p class="muted cap">Arrow: who pays whom</p>`;
+    ${lines}${nodes}</svg>`;
 }
 
 function owes(p) {
-  if (p == CENTER) {
-    const all = sumOf(Object.values(S().hold[CENTER] || {})), mineHere = pile(CENTER, me);
+  if (isShelf(p)) {
+    const all = sumOf(Object.values(S().hold[p] || {})), mineHere = pile(p, me);
     return [`${nb(count(all))} here`, count(mineHere) && `${count(mineHere)} yours`].filter(Boolean).join(" · ");
   }
   const mine = owedBy(p, me), theirs = owedBy(me, p), s = [];
@@ -188,11 +202,11 @@ function owes(p) {
 function stockHtml(h) {
   const mine = Object.entries(S().hold[h] || {}).filter(([, o]) => nz(o).length).sort(pileOrder(h));
   const cash = PEOPLE.map((_, p) => p).filter(p => p != h).map(p => [p, soldOf(h, p)]).filter(([, o]) => count(o));
-  const atCenter = pile(CENTER, h);
+  const shelves = [...SHELVES].map(s => [s, pile(s, h)]).filter(([, o]) => count(o));
   const row = (p, o) => `<span class="avatar">${PEOPLE[p][0]}</span><div class="info"><div class="name">For ${p == me ? "you" : PEOPLE[p]}</div><div class="sub">${books(o)}</div></div><div class="end"><strong class="num">${rs(value(o))}</strong></div>`;
   return `<p class="owe">Books in hand · ${mine.reduce((t, [, o]) => t + count(o), 0)}</p>
     ${mine.map(([src, o]) => `<h2>${pileName(h, +src)} · ${nb(count(o))}</h2>${bookList(o)}`).join("") || `<p class="empty">None</p>`}
-    ${count(atCenter) ? `<p class="owe">At Chaitanya Center · ${count(atCenter)}</p>${bookList(atCenter)}` : ""}
+    ${shelves.map(([s, o]) => `<p class="owe">At ${PEOPLE[s]} · ${count(o)}</p>${bookList(o)}`).join("")}
     <p class="owe">Cash in hand to pay others · ${rs(cash.reduce((t, [, o]) => t + value(o), 0))}</p>
     <ul class="list">${cash.map(([p, o]) => h == me ? `<li><button class="row" data-person="${p}">${row(p, o)}</button></li>` : `<li class="row">${row(p, o)}</li>`).join("") || `<li class="empty">None</li>`}</ul>`;
 }
@@ -203,7 +217,7 @@ const VIEWS = {
     const iOwe = people().reduce((t, p) => t + value(owedBy(p, me)), 0);
     const owed = people().reduce((t, p) => t + value(owedBy(me, p)), 0);
     return {
-      html: `<div class="top"><h1>My stock</h1><button class="round" data-act="who" aria-label="Switch person (mock)">${PEOPLE[me][0]}</button></div>
+      html: `<div class="top"><h1>My stock</h1><button class="round" data-act="who" aria-label="Account">${PEOPLE[me][0]}</button></div>
         <div class="two"><button class="tile" data-tab="people"><span class="muted">Need to pay</span><strong class="num due">${rs(iOwe)}</strong></button>
         <button class="tile" data-tab="people"><span class="muted">Need to get</span><strong class="num">${rs(owed)}</strong></button></div>
         ${stockHtml(me)}`,
@@ -211,8 +225,9 @@ const VIEWS = {
     };
   },
   people() {
-    return { html: `<div class="top"><h1>People</h1></div>${owesMap()}<ul class="list">${others().map(p => `<li><button class="row" data-person="${p}">
-      <span class="avatar${p == CENTER ? " sq" : ""}">${PEOPLE[p][0]}</span><div class="info"><div class="name">${PEOPLE[p]}</div><div class="sub">${owes(p)}</div></div></button></li>`).join("")}</ul>` };
+    return { html: `<div class="top"><h1>People</h1><button class="round add" data-act="addp" aria-label="Add person or shelf"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+      ${owesMap()}<ul class="list">${[...people(), ...others().filter(isShelf)].map(p => `<li><button class="row" data-person="${p}">
+      <span class="avatar${isShelf(p) ? " sq" : ""}">${PEOPLE[p][0]}</span><div class="info"><div class="name">${PEOPLE[p]}${GUEST(p)}</div><div class="sub">${owes(p)}</div></div></button></li>`).join("")}</ul>` };
   },
   person() {
     const P = PEOPLE[person], mine = owedBy(person, me), theirs = owedBy(me, person), temple = person == TEMPLE;
@@ -236,12 +251,12 @@ const VIEWS = {
     };
   },
   center() {
-    const here = Object.entries(S().hold[CENTER] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(me));
+    const here = Object.entries(S().hold[person] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(me));
     return {
-      html: `<div class="top"><button class="round" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Chaitanya Center</h1></div>
+      html: `<div class="top"><button class="round" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>${PEOPLE[person]}</h1></div>
         <p class="owe">Books here · ${here.reduce((t, [, o]) => t + count(o), 0)}</p>
         ${here.map(([src, o]) => `<h2>${src == me ? "Yours" : PEOPLE[src] + "'s"} · ${count(o)}</h2>${bookList(o)}`).join("") || `<p class="empty">None</p>`}
-        ${hist(entries.filter(e => e.from == CENTER || e.to == CENTER))}`,
+        ${hist(entries.filter(e => e.from == person || e.to == person))}`,
       bar: `<button class="btn soft wide" data-act="take">Take books</button><button class="btn wide" data-act="give">Put books</button>`,
     };
   },
@@ -257,10 +272,12 @@ const piles = holder => holder == TEMPLE ? [{ src: TEMPLE, label: "", limits: AL
 const one = limits => [{ limits }];
 // Each action: picker title, options (piles to choose from) and the entry it saves. Return: books still held; Pay: books sold.
 const ACTS = {
-  give: () => [person == CENTER ? "Put at Center" : `Give ${PEOPLE[person]}`, piles(me), { kind: "lend", from: me, to: person }],
-  take: () => [person == CENTER ? "Take from Center" : `Take from ${PEOPLE[person]}`, piles(person), { kind: "lend", from: person, to: me }],
+  give: () => [isShelf(person) ? `Put at ${PEOPLE[person]}` : `Give ${PEOPLE[person]}`, piles(me), { kind: "lend", from: me, to: person }],
+  take: () => [isShelf(person) ? `Take from ${PEOPLE[person]}` : `Take from ${PEOPLE[person]}`, piles(person), { kind: "lend", from: person, to: me }],
   return: () => [`Return to ${PEOPLE[person]}`, one(heldOf(me, person)), { kind: "return", from: me, to: person }],
   pay: () => [`Pay ${PEOPLE[person]}`, one(soldOf(me, person)), { kind: "pay", from: me, to: person }],
+  paycash: () => [`Pay ${PEOPLE[person]}`, one(heldOf(me, person)), { kind: "pay", from: me, to: person, sell: true }],
+  takecash: () => [`Take back cash from ${PEOPLE[person]}`, one(heldOf(person, me)), { kind: "pay", from: person, to: me, sell: true }],
   takeback: () => [`Take back from ${PEOPLE[person]}`, one(heldOf(person, me)), { kind: "return", from: person, to: me }],
   collect: () => [`Collect cash from ${PEOPLE[person]}`, one(soldOf(person, me)), { kind: "pay", from: person, to: me }],
   add: () => ["Buy books", one(ALL()), { kind: "add", to: me }, "These are books you already own or bought prepaid. These are NOT books purchased on LOAN."],
@@ -268,7 +285,7 @@ const ACTS = {
 };
 
 function render() {
-  const v = VIEWS[person == CENTER ? "center" : person != null ? "person" : tab]();
+  const v = VIEWS[isShelf(person) ? "center" : person != null ? "person" : tab]();
   $("#view").innerHTML = v.html;
   $("#bar").hidden = !v.bar;
   $("#bar").innerHTML = v.bar || "";
@@ -327,6 +344,7 @@ function picker(act) {
   scrollTo(0, 0);
   const close = () => { picking = false; closePick = null; $(".tabs").style.display = ""; render(); };
   const leave = () => { // back arrow or phone back
+    if (busy) return history.pushState({ pick: 1 }, ""); // saving: stay until it finishes
     if (!qs.some(count)) return close();
     const d = modal(`<h3>Discard changes?</h3><div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn danger" data-go>Discard</button></div>`);
     d.querySelector("[data-go]").onclick = () => { d.remove(); close(); history.back(); };
@@ -347,14 +365,15 @@ function picker(act) {
       <div class="step"><button data-d="-1"${n ? "" : " disabled"} aria-label="Less">−</button><output>${n}</output><button class="plus" data-d="1"${n >= max ? " disabled" : ""} aria-label="More">+</button></div></li>`;
   };
   const chips = () => {
-    const books = all(), tags = [...new Set(books.map(tagOf))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-    if (!tags.includes(lang)) lang = tags[0];
+    // Every language, the same on every screen: ones with books here first, the rest greyed out after them.
+    const books = all(), has = new Set(books.map(tagOf));
+    const tags = [...new Set(BOOKS.map(tagOf))].sort((a, b) => has.has(b) - has.has(a) || rank(a) - rank(b) || a.localeCompare(b));
+    if (!has.has(lang)) lang = tags.find(t => has.has(t)) || null;
     const el = m.querySelector(".chips");
-    el.style.display = tags.length < 2 ? "none" : "";
     m.querySelector(".field").style.display = books.length <= 8 ? "none" : "";
     el.innerHTML = `<i class="cind" aria-hidden="true"></i>` + tags.map(t => {
       const n = count(Object.fromEntries(pos(q).filter(([id]) => tagOf(B(id)) == t)));
-      return `<button class="chip" data-lang="${t}" aria-pressed="${t == lang}">${t}${n ? `<b>${n}</b>` : ""}</button>`;
+      return `<button class="chip" data-lang="${t}" aria-pressed="${t == lang}"${has.has(t) ? "" : " disabled"}>${t}${n ? `<b>${n}</b>` : ""}</button>`;
     }).join("");
     const on = el.querySelector('[aria-pressed="true"]');
     if (on) el.firstChild.style.cssText = `left:${on.offsetLeft}px;width:${on.offsetWidth}px`;
@@ -402,12 +421,14 @@ function picker(act) {
       mb.textContent = (more ? "Fewer books" : "More books") + (n ? ` · ${n}` : ""); }
     chips(); sum();
   };
-  m.querySelector("[data-ok]").onclick = () => {
+  m.querySelector("[data-ok]").onclick = async ev => {
     const e = { ...entry, ...(opt.src != null && { src: opt.src }), date: today(), lines: Object.fromEntries(pos(q)) };
     if (e.kind == "lend" && e.src == e.to) { e.kind = "return"; delete e.src; } // giving someone their own books back is a return
-    entries.push(e);
-    const other = e.from == me ? e.to : e.from; // the side that didn't record gets a push (real app)
-    close(); history.back(); toast(`${phrase(e)}: ${books(e.lines)}${other != null && other != TEMPLE && other != CENTER ? ` · ${PEOPLE[other]} notified` : ""}`);
+    ev.target.disabled = true;
+    const ok = await save(sb.rpc("save_entry", { p_kind: e.kind, p_from: e.from ?? null, p_to: e.to ?? null, p_src: e.src ?? null,
+      p_sold: !!e.sell, p_lines: pos(e.lines).map(([id, n]) => ({ book_id: +id, qty: n })) }), // sell: sold and paid in one entry
+      () => { close(); history.back(); return `${phrase(e)}: ${books(e.lines)}`; });
+    if (!ok) ev.target.disabled = false;
   };
 }
 
@@ -419,14 +440,105 @@ document.addEventListener("click", e => {
   else if (t.dataset.ptab) ptab = t.dataset.ptab;
   else if (t.hasAttribute("data-back")) person = null;
   else if (t.dataset.act == "who") {
-    const m = modal(`<h3>View as (mock)</h3><ul class="list">${PEOPLE.map((p, i) => i == TEMPLE || i == CENTER ? "" : `<li><button class="row" data-who="${i}"><span class="avatar">${p[0]}</span><div class="info"><div class="name">${p}</div></div></button></li>`).join("")}</ul>`);
-    m.querySelector(".list").onclick = ev => { const w = ev.target.closest("[data-who]"); if (w) { me = +w.dataset.who; m.remove(); render(); } };
+    modal(`<h3>${PEOPLE[me]}</h3><div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn danger" data-signout>Sign out</button></div>`);
+    return;
+  } else if (t.dataset.act == "addp") {
+    const m = modal(`<h3>Add</h3><div class="seg" role="group"><button data-k="guest" aria-pressed="true">Person</button><button data-k="shelf" aria-pressed="false">Shelf</button></div>
+      <label class="field"><input placeholder="Name" maxlength="40" autocomplete="off"></label><p class="muted cap" id="aerr"></p>
+      <div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn" data-go disabled>Add</button></div>`);
+    let k = "guest";
+    const inp = m.querySelector("input"), go = m.querySelector("[data-go]");
+    const name = () => inp.value.replace(/[<>&"]/g, "").replace(/\s+/g, " ").trim();
+    const taken = () => PEOPLE.some(p => p.toLowerCase() == name().toLowerCase());
+    inp.oninput = () => { go.disabled = !name() || taken(); m.querySelector("#aerr").textContent = taken() ? "Name already added" : ""; };
+    m.querySelector(".seg").onclick = ev => { const b = ev.target.closest("[data-k]"); if (!b) return;
+      k = b.dataset.k; m.querySelectorAll("[data-k]").forEach(x => x.setAttribute("aria-pressed", x == b)); inp.placeholder = k == "shelf" ? "Shelf name" : "Name"; inp.focus(); };
+    go.onclick = async () => {
+      const n = name(); go.disabled = true;
+      if (!await save(sb.rpc("add_person", { p_name: n, p_kind: k == "shelf" ? "shelf" : "person" }), () => { m.remove(); return `Added ${n}`; }))
+        go.disabled = false;
+    };
+    inp.focus();
     return;
   } else return picker(t.dataset.act);
   render();
 });
 addEventListener("popstate", () => closePick?.());
-render();
+
+// ---------- Supabase ----------
+const GOOGLE = '<svg class="g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z"/><path fill="#4285F4" d="M46.980 24.550c0-1.570-.150-3.090-.380-4.550H24v9.020h12.940c-.580 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#FBBC05" d="M10.530 28.590c-.480-1.450-.760-2.990-.760-4.590s.270-3.140.760-4.590l-7.980-6.190C.920 16.460 0 20.120 0 24c0 3.880.920 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg>'; // Google's own "G" logo, as its sign-in button guidelines ask
+
+// Loads people and all entries; balances are replayed in the browser (state()).
+async function load() {
+  const allEntries = async () => { // PostgREST returns at most 1000 rows a request: page until a short page
+    const rows = [];
+    for (let at = 0; ; at += 1000) {
+      const { data, error } = await sb.from("entries").select("id, kind, from_id, to_id, src_id, sold, at, entry_lines(book_id, qty)")
+        .order("at").order("id").range(at, at + 999);
+      if (error) throw error;
+      rows.push(...data);
+      if (data.length < 1000) return rows;
+    }
+  };
+  const [p, rows] = await Promise.all([sb.from("people").select("id, kind, name, is_admin"), allEntries()]);
+  if (p.error) throw p.error;
+  PEOPLE = []; SHELVES = new Set(); GUESTS = new Set();
+  for (const r of p.data) {
+    PEOPLE[r.id] = r.name;
+    if (r.kind == "temple") TEMPLE = r.id;
+    if (r.kind == "shelf") SHELVES.add(r.id);
+    if (r.kind == "person" && !r.is_admin) GUESTS.add(r.id);
+  }
+  entries = rows.flatMap(r => {
+    const x = { id: r.id, kind: r.kind, from: r.from_id, to: r.to_id, src: r.src_id, date: r.at,
+      lines: Object.fromEntries(r.entry_lines.map(l => [l.book_id, l.qty])) };
+    return r.sold ? [{ ...x, kind: "out", src: r.to_id, to: null }, x] : [x]; // sold, then paid
+  });
+}
+
+const errMsg = e => !navigator.onLine || /fetch|network/i.test(e?.message || "") ? "No internet. Try again."
+  : e?.code === "23505" && /people_name/.test(e?.message) ? "Name already added" : e?.code === "42501" ? "Not allowed" : e?.message || "Something went wrong";
+
+// Runs one save (one at a time). Once it is saved, done() closes the screen and gives the message; then reloads.
+// A failed reload never reopens the save, so a second tap can't record it twice.
+let busy = false;
+async function save(call, done) {
+  if (busy) return false;
+  busy = true; toast("Saving…"); clearTimeout(toast.t); // stays up until the save ends
+  try {
+    const { error } = await call;
+    if (error) throw error;
+  } catch (err) { console.error(err); busy = false; toast(errMsg(err)); return false; }
+  let msg = done();
+  try { await load(); render(); } catch (err) { console.error(err); msg = "Saved. Could not refresh: reload the page"; }
+  busy = false; toast(msg);
+  return true;
+}
+
+function screen(html) {
+  $("#view").innerHTML = `<div class="center">${html}</div>`;
+  $("#bar").hidden = true; $(".tabs").style.display = "none";
+}
+
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-signin]")) sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
+  if (e.target.closest("[data-signout]")) sb.auth.signOut().then(() => location.reload());
+});
+
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (location.search.includes("code=")) history.replaceState(null, "", location.pathname); // OAuth return
+  if (!session) return screen(`<h1>Book Stock</h1><button class="btn line" data-signin>${GOOGLE}Sign in with Google</button>`);
+  const { data, error } = await sb.rpc("my_person");
+  if (error) throw error;
+  if (!data[0]) return screen(`<h1>No access</h1><p class="muted">Only Pannaga and Rajavel can use this app for now.</p><button class="link" data-signout>Sign out</button>`);
+  me = data[0].id;
+  await load();
+  $(".tabs").style.display = "";
+  render();
+}
+boot().catch(err => { console.error(err); screen(`<h1>Book Stock</h1><p class="muted">${navigator.onLine ? "Could not load" : "No internet"}</p>
+  <button class="btn" onclick="location.reload()">Try again</button><button class="link" data-signout>Sign out</button>`); });
 </script>
 </body>
 </html>

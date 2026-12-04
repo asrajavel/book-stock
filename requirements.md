@@ -1,13 +1,18 @@
-# Bookstock requirements
+# Book Stock requirements
 
-Stage: clickable mock only (`index.html`, data in memory, starts empty). No backend yet.
+Stage: `index.html` runs on Supabase (`schema.sql`): Google sign-in, data loaded and saved through the database functions.
 Live at https://asrajavel.github.io/book-stock/ (GitHub Pages from main).
 Separate from the Book Distribution app: own repo, own Supabase project, no shared tables (not merging soon).
 
 ## First launch
 
-- Only Pannaga uses it: he records every entry, and every entry involves him. No approval flow, no switching person.
-- Others are guests: a name only, added from the person search ("Add as guest"), as in Book Distribution.
+- Only Pannaga and Rajavel use it (both admins): each records their own entries, so every entry involves the one recording it.
+  No approval flow, no switching person.
+- Others are guests: a name only, tagged "Guest", as in Book Distribution. The round + on People adds a Person (guest)
+  or a Shelf (works like the Chaitanya Center, listed after people). Names are unique.
+- Sign-in: Google, only Pannaga's and Rajavel's accounts (both admins) can read or write. People rows have an account
+  link and an admin flag, so other logins later need no schema change: put the person's Google email on their guest row
+  and their first sign-in links it, keeping all their entries. Sign-up requests, approval and the admin screens come then.
 - His current stock goes in with the normal buttons, dated the start day: own books with Buy books,
   Temple books on credit with Take from the Temple, his books others hold with Give.
 - No push notifications (nobody else to notify).
@@ -65,12 +70,13 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
 - Each direction is separate; A owing B and B owing A never cancel.
 - Amount owed = value of books still owed.
 - The person page splits owed books into groups, still held (Return), sold (incl. gifted, lost), with
-  the cash to pay or collect (Pay), and with others (grey, no button). Holder sees Return / Pay; lender sees Take back / Collect cash.
+  the cash to pay or collect (Pay), and with others (grey, no button). Still held: holder sees Return books / Pay cash, lender sees Take back books / Take back cash
+  (cash for books not marked sold saves the sale and the payment together). Sold: holder sees Pay, lender sees Collect cash.
 
 ## Screens
 
 - **Stock**: Need to pay ₹, Need to get ₹;
-  **Books in hand** (one list per pile: Own, Temple's, Pannaga's…); **At Chaitanya Center** (my books there);
+  **Books in hand** (one list per pile: Own, Temple's, Pannaga's…); **At <shelf>** (my books on each shelf);
   **Cash in hand to pay others**: money from books sold that is still owed, one row per person (tap opens them).
   Money from own books isn't tracked. Bar: Sell books, Buy books.
 - **People**: a who-owes-whom map on top (everyone on a circle, arrow from payer to payee with ₹,
@@ -83,7 +89,7 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
   once books are picked; the phone's back too), total and Save in the bottom bar. Give, Take and Sell books start with a Whose books switch (Own / Temple's / …); each pile keeps its own counts.
   Books are picked as in Book Distribution: language tags (ENG, KIDS, TAM, HIN, KAN, TEL, then A to Z), search by name or initials,
   common books first. The whole catalogue (Buy, Take from Temple) folds rare books under "More books"; a pile lists all its books.
-  Tags show only languages present; search only when there are more than 8 books.
+  Every screen shows all language tags: those with books there first, the rest greyed out after them; search only when there are more than 8 books.
 - **Chaitanya Center page**: Books here (by owner, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); it is left off the map.
 - **History**: my entries, newest first; a give or distribute from someone else's pile says whose.
 
@@ -92,14 +98,19 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
 The Book Distribution catalogue, copied once (`books.js`, `covers/`): name, short name, language (3-letter code), kind
 (common, rare, kids), price. New books and price changes are made in both apps.
 
-## Planned build
+## Build
 
-- Supabase project of its own: Google sign-in (Pannaga only can write; row rules), Postgres.
-- Tables: books; people (guests, plus Temple and Chaitanya Center rows); stock entries (kind, from, to, pile, date, note, who recorded);
+Done:
+
+- Supabase project of its own: Google sign-in (Pannaga and Rajavel only; row rules), Postgres.
+- Tables: books; people (guests, plus Temple and Chaitanya Center rows); stock entries (kind, from, to, pile, sold, date, who recorded);
   stock lines (entry, book, count, price on that day). Each save goes through one database function, all or nothing.
-- Balances are worked out in the browser from all entries (as the mock does).
-- Audit log trigger, daily backup and keep-alive job, PWA (manifest, service worker, icons), "Saving…" and "No internet" messages,
-  as in Book Distribution.
+- Balances are worked out in the browser from all entries.
+- Audit log trigger; "Saving…" and "No internet" messages; manifest and icons, as in Book Distribution.
+
+Planned:
+
+- Daily backup and keep-alive job, service worker, as in Book Distribution.
 - Edit and delete entries. A return or payment settles the oldest loan first.
 
 ## Open points
