@@ -92,11 +92,11 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
   common books first; the count is typed or set with − and +, up to what the pile holds. The whole catalogue (Buy, Take from Temple) folds rare books under "More books"; a pile lists all its books.
   Every screen shows all language tags: those with books there first, the rest greyed out after them; search only when there are more than 8 books.
 - **Book screens** (Stock, a person's stock, a shelf page): Whose books tabs (Own, Temple's, Pannaga's…; on a shelf, one per
-  owner, mine first; none when only one), then place tabs (Stock: In hand, each shelf, Sold with "To pay <person> · ₹";
+  owner by name, mine first, shown even when only one, so a Temple's pile reads as its owner's; elsewhere none when only one), then place tabs (Stock: In hand, each shelf, Sold with "To pay <person> · ₹";
   shelf: Own, Temple's), shown even when only one, except when the books are only in hand (or, on a shelf, only Own); then the picker's language
   tags, then that place's books. Each tab and language tag shows its book count in a blue tag (the name shortens first). Pickers too: the Whose books switch and each language tag show what the pile holds; a language tag also shows how many are picked (solid blue). Tab, place and language carry over between screens.
-- A shelf keeps each owner's books by pile (own or Temple's); Take books from a shelf picks one ("Pannaga's", "Pannaga's Temple's").
-- **Chaitanya Center page**: Books here (by owner, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); on the map a square.
+- A shelf keeps each owner's books by pile (own or Temple's); Take books from a shelf picks one by owner's name ("Pannaga's", "Pannaga's Temple's"), the switch shown even when only one.
+- **Chaitanya Center page**: Books here (by owner's name, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); on the map a square.
 - **History**: my entries, newest first; a give or distribute from someone else's pile says whose.
   Each entry has a bin button: "Delete entry?" (a mistake is fixed by deleting it and entering it again; no edit). Not allowed when
   later entries used its books (a pile would go below zero): "Can't delete", delete those first.

@@ -247,13 +247,13 @@ function owes(p) {
 // Sold; none when the books are only in hand), then the language tags, then that place's books.
 // groups: [key, label, places [[key, label, books, note]]]. Tab, place and language carry over between screens.
 let vpile = null, vplace = null;
-function pilesHtml(groups) {
+function pilesHtml(groups, always) { // always: show the whose-books tab even when only one (a shelf: always by owner's name)
   if (!groups.length) return `<p class="empty">No books</p>`;
   const seg = (attr, list, on, n) => `<div class="seg vtabs" role="group">${list.map(x => `<button data-${attr}="${x[0]}" aria-pressed="${x[0] == on}"><span>${x[1]}</span>${num(n(x))}</button>`).join("")}</div>`;
   const inPile = ([, , places]) => places.reduce((t, [, , o]) => t + count(o), 0);
   const [key, , places] = groups.find(([k]) => k == vpile) || groups[0];
   const [pk, , o, note = "", after = ""] = places.find(([k]) => k == vplace) || places[0], L = langs([o]);
-  return (groups.length > 1 ? seg("pile", groups, key, inPile) : "") + (places.length > 1 || !["hand", "own"].includes(pk) ? seg("place", places, pk, ([, , o]) => count(o)) : "")
+  return (groups.length > 1 || always ? seg("pile", groups, key, inPile) : "") + (places.length > 1 || !["hand", "own"].includes(pk) ? seg("place", places, pk, ([, , o]) => count(o)) : "")
     + L.row + note + bookList(L.only(o)) + after;
 }
 // An owner's books on a shelf, by the owner's pile they came from: { own or Temple: books }.
@@ -315,12 +315,12 @@ const VIEWS = {
   },
   center() {
     const st = S(), here = Object.entries(st.hold[person] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(me))
-      .map(([o]) => ["o" + o, o == me ? "Yours" : PEOPLE[o] + "'s", Object.entries(atShelf(st, person, +o)).sort(ownFirst(o))
+      .map(([o]) => ["o" + o, PEOPLE[o] + "'s", Object.entries(atShelf(st, person, +o)).sort(ownFirst(o))
         .filter(([, b]) => nz(b).length).map(([s, b]) => [s == TEMPLE ? "temple" : "own", s == TEMPLE ? "Temple's" : "Own", b])])
       .filter(([, , places]) => places.length);
     return {
       html: `<div class="top"><button class="round" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>${PEOPLE[person]}</h1></div>
-        ${pilesHtml(here)}
+        ${pilesHtml(here, true)}
         ${hist(entries.filter(e => e.from == person || e.to == person))}`,
       bar: `<button class="btn soft wide" data-act="take">Take books</button><button class="btn wide" data-act="give">Put books</button>`,
     };
@@ -334,7 +334,7 @@ const VIEWS = {
 const piles = holder => holder == TEMPLE ? [{ src: TEMPLE, label: "", limits: ALL() }]
   : isShelf(holder) ? Object.entries(S().hold[holder] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(me)).flatMap(([o]) => // a shelf: each owner's own and Temple's
     Object.entries(atShelf(S(), holder, +o)).filter(([, b]) => pos(b).length).sort(ownFirst(o)).map(([s, b]) => ({ src: +o, sub: +s, limits: b,
-      label: (o == me ? "Your" : PEOPLE[o] + "'s") + (s == TEMPLE ? " Temple's" : o == me ? " own" : "") })))
+      label: PEOPLE[o] + "'s" + (s == TEMPLE ? " Temple's" : "") })))
   : Object.entries(S().hold[holder] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(holder))
     .map(([src, o]) => ({ src: +src, label: pileName(holder, +src), limits: o }));
 const one = limits => [{ limits }];
@@ -457,7 +457,7 @@ function picker(act) {
   picking = true;
   $("#view").innerHTML = `<div class="top"><button class="round" data-x aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>${title}</h1></div>
     ${note ? `<p class="muted note">${note}</p>` : ""}
-    <div class="pickhead">${opts.length > 1 ? `<div class="seg" role="group">${opts.map((o, i) => `<button data-o="${i}" aria-pressed="${!i}"><span>${o.label}</span>${num(o.limits && count(o.limits))}</button>`).join("")}</div>` : ""}
+    <div class="pickhead">${opts.length > 1 || opts[0]?.sub != null ?`<div class="seg" role="group">${opts.map((o, i) => `<button data-o="${i}" aria-pressed="${!i}"><span>${o.label}</span>${num(o.limits && count(o.limits))}</button>`).join("")}</div>` : ""}
     <label class="field" aria-label="Search books">${SEARCH}<input type="search" placeholder="Search books"></label>
     <div class="chips" role="group" aria-label="Books"><i class="cind" aria-hidden="true"></i></div></div>
     <div id="pick-list"></div>`;
