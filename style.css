@@ -336,7 +336,6 @@ body:has(.app.std) { background: var(--bg); }
 .std .pick .row .sub { white-space: normal; }
 .std .seg button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
 .toast { max-width: 90vw; text-align: center; }
-.std .row.grey .name, .std .row.grey .end { color: var(--muted); } .std .row.grey .cover { opacity: .5; }
 .owe { margin: 8px 0 0; font-size: 20px; font-weight: 700; }
 
 /* who-owes-whom map */

@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Book Stock">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <div class="app std">
@@ -126,27 +126,23 @@ function whereNow(id, n, holder, lender) {
 const heldOf = (holder, lender) => Object.fromEntries(pos(owedBy(lender, holder)).map(([id, n]) => [id, whereNow(id, n, holder, lender).held]));
 // Owed books that were sold: only these can be paid for (lent-on ones are paid once that person pays).
 const soldOf = (holder, lender) => Object.fromEntries(pos(owedBy(lender, holder)).map(([id, n]) => [id, whereNow(id, n, holder, lender).sold]));
-// Owed books in three groups: still held, sold, with others (no action). Either side records:
-// the holder sees Return books / Pay cash (held) and Pay (sold); the lender sees Take back books / Take back cash and Collect cash.
-// Cash for held books means they were sold but not marked: it saves the sale and the payment together.
-function loanGroups(holder, lender) {
+// Owed books by place, for the place tabs: still held (in hand), with each person or shelf they went on to (no action),
+// sold. Either side records: the holder sees Return books / Pay cash (held) and Pay (sold); the lender sees Take back
+// books / Take back cash and Collect cash. Cash for held books means they were sold but not marked: it saves the sale and the payment together.
+function loanPlaces(holder, lender) {
   const owed = pos(owedBy(lender, holder)).map(([id, n]) => [id, whereNow(id, n, holder, lender)]);
   const held = Object.fromEntries(owed.map(([id, w]) => [id, w.held]));
   const sold = Object.fromEntries(owed.map(([id, w]) => [id, w.sold]));
-  const on = owed.flatMap(([id, w]) => w.on.map(([c, k]) => [id, c, k]));
-  const iHold = holder == me, P = PEOPLE[person];
-  const btn = (act, label) => `<button class="btn soft" data-act="${act}">${label}</button>`;
+  const on = {};
+  owed.forEach(([id, w]) => w.on.forEach(([c, k]) => (on[c] ||= {})[id] = k));
+  const iHold = holder == me;
+  const acts = (...b) => `<div class="acts">${b.map(([act, label]) => `<button class="btn soft" data-act="${act}">${label}</button>`).join("")}</div>`;
   return [
-    count(held) && `<h2>${iHold ? `${P}'s books with you` : `Your books with ${P}`} · ${count(held)}</h2>${bookList(held)}
-      <div class="acts">${iHold ? btn("return", "Return books") + btn("paycash", "Pay cash") : btn("takeback", "Take back books") + btn("takecash", "Take back cash")}</div>`,
-    count(sold) && `<h2>${iHold ? "Sold · cash to pay" : `Sold by ${P} · cash to collect`} · ${rs(value(sold))}</h2>${bookList(sold)}
-      <div class="acts">${iHold ? btn("pay", "Pay") : btn("collect", "Collect cash")}</div>`,
-    on.length && `<h2>With others</h2><ul class="list">${on.map(([id, c, k]) => greyRow(id, k, `With ${who(c)} · ${rs(k * B(id).price)}`)).join("")}</ul>`,
-  ].filter(Boolean).join("");
+    ["hand", "In hand", held, "", iHold ? acts(["return", "Return books"], ["paycash", "Pay cash"]) : acts(["takeback", "Take back books"], ["takecash", "Take back cash"])],
+    ...Object.keys(on).sort((a, b) => isShelf(b) - isShelf(a) || a - b).map(c => ["c" + c, PEOPLE[c], on[c]]),
+    ["sold", "Sold", sold, `<p class="owe">${iHold ? "Cash to pay" : "Cash to collect"} · ${rs(value(sold))}</p>`, iHold ? acts(["pay", "Pay"]) : acts(["collect", "Collect cash"])],
+  ].filter(([, , o]) => count(o));
 }
-const greyRow = (id, n, sub) => `<li class="row grey">${cover(id)}
-  <div class="info"><div class="name">${bookName(id)}</div><div class="sub num">${sub}</div></div>
-  <div class="end"><strong class="num">${n}</strong></div></li>`;
 const bookRow = (id, n, note = "") => `<li class="row">${cover(id)}
   <div class="info"><div class="name">${bookName(id)}</div><div class="sub num">${n < 0 ? `<span class="due">Missing an entry</span>` : note + rs(n * B(id).price)}</div></div>
   <div class="end"><strong class="num${n < 0 ? " due" : ""}">${n}</strong></div></li>`;
@@ -235,9 +231,9 @@ function pilesHtml(groups) {
   const seg = (attr, list, on, n) => `<div class="seg vtabs" role="group">${list.map(x => `<button data-${attr}="${x[0]}" aria-pressed="${x[0] == on}"><span>${x[1]}</span>${num(n(x))}</button>`).join("")}</div>`;
   const inPile = ([, , places]) => places.reduce((t, [, , o]) => t + count(o), 0);
   const [key, , places] = groups.find(([k]) => k == vpile) || groups[0];
-  const [pk, , o, note = ""] = places.find(([k]) => k == vplace) || places[0], L = langs([o]);
+  const [pk, , o, note = "", after = ""] = places.find(([k]) => k == vplace) || places[0], L = langs([o]);
   return (groups.length > 1 ? seg("pile", groups, key, inPile) : "") + (places.length > 1 || !["hand", "own"].includes(pk) ? seg("place", places, pk, ([, , o]) => count(o)) : "")
-    + L.row + note + bookList(L.only(o));
+    + L.row + note + bookList(L.only(o)) + after;
 }
 // An owner's books on a shelf, by the owner's pile they came from: { own or Temple: books }.
 const atShelf = (st, shelf, owner) => (st.loans[owner] || {})[shelf] || {};
@@ -287,9 +283,10 @@ const VIEWS = {
     };
     return {
       html: `${top}${tabs}
-        ${count(mine) ? `<p class="owe due">Need to pay ${P} · ${rs(value(mine))}</p>${loanGroups(me, person)}` : ""}
-        ${count(theirs) ? `<p class="owe">Need to get from ${P} · ${rs(value(theirs))}</p>${loanGroups(person, me)}` : ""}
-        ${count(mine) || count(theirs) ? "" : `<p class="empty">All clear</p>`}
+        ${count(mine) ? `<p class="owe due">Need to pay ${P} · ${rs(value(mine))}</p>` : ""}
+        ${count(theirs) ? `<p class="owe">Need to get from ${P} · ${rs(value(theirs))}</p>` : ""}
+        ${count(mine) || count(theirs) ? pilesHtml([["pay", "To pay", loanPlaces(me, person)], ["get", "To get", loanPlaces(person, me)]].filter(([, , pl]) => pl.length))
+          : `<p class="empty">All clear</p>`}
         ${hist(entries.filter(e => (e.from == me && e.to == person) || (e.from == person && e.to == me)
           || (e.kind == "lend" || e.kind == "out") && ((e.src == me && (e.from == person || e.to == person)) || (e.src == person && (e.from == me || e.to == me)))))}`,
       bar: temple ? `<button class="btn wide" data-act="take">Take books</button>` : "",

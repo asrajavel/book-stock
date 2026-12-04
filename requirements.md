@@ -70,8 +70,9 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
 
 - Each direction is separate; A owing B and B owing A never cancel.
 - Amount owed = value of books still owed.
-- The person page splits owed books into groups, still held (Return), sold (incl. gifted, lost), with
-  the cash to pay or collect (Pay), and with others (grey, no button). Still held: holder sees Return books / Pay cash, lender sees Take back books / Take back cash
+- The person and Temple pages show owed books as a book screen (below): To pay / To get tabs, then place tabs In hand,
+  each person or shelf they went on to (no button), Sold (incl. gifted, lost; with the cash to pay or collect),
+  buttons under the list. Still held: holder sees Return books / Pay cash, lender sees Take back books / Take back cash
   (cash for books not marked sold saves the sale and the payment together). Sold: holder sees Pay, lender sees Collect cash.
 
 ## Screens
@@ -82,9 +83,9 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
 - **People**: a who-owes-whom map on top (on a circle only those with an arrow: payer to payee with ₹; owner to shelf a dashed line
   (no arrowhead) with the book count; your arrows in blue; tap a person to open them), then each person with "You need to pay ₹ · N books", "You need to get ₹ · N books", or All clear.
 - **Person** (volunteer): two tabs. **Between us**: "Need to pay A · ₹" and "Need to get from A · ₹", each only when not empty,
-  buttons under each group; history (collapsed); no bar. **A's stock**: same sections as my Stock (no totals). Bar: Take books, Give books.
+  then the owed books (To pay / To get tabs, then place tabs); history (collapsed); no bar. **A's stock**: same sections as my Stock (no totals). Bar: Take books, Give books.
   Opens on Between us, or on A's stock when nothing is pending.
-- **Temple page**: "Need to pay Temple · ₹" (Return / Pay), history (collapsed). Bar: Take books.
+- **Temple page**: "Need to pay Temple · ₹", then the owed books by place (Return / Pay), history (collapsed). Bar: Take books.
 - **Pickers** (Buy, Give, Take, Sell, Return, Pay…) are full screens: back arrow top left (asks "Discard changes?"
   once books are picked; the phone's back too), total and Save in the bottom bar. Give, Take and Sell books start with a Whose books switch (Own / Temple's / …); each pile keeps its own counts.
   Books are picked as in Book Distribution: language tags (ENG, KIDS, TAM, HIN, KAN, TEL, then A to Z), search by name or initials,
