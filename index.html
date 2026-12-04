@@ -218,6 +218,7 @@ const VIEWS = {
     const owed = people().reduce((t, p) => t + value(owedBy(me, p)), 0);
     return {
       html: `<div class="top"><h1>My stock</h1><button class="round" data-act="who" aria-label="Account">${PEOPLE[me][0]}</button></div>
+        ${installHint()}
         <div class="two"><button class="tile" data-tab="people"><span class="muted">Need to pay</span><strong class="num due">${rs(iOwe)}</strong></button>
         <button class="tile" data-tab="people"><span class="muted">Need to get</span><strong class="num">${rs(owed)}</strong></button></div>
         ${stockHtml(me)}`,
@@ -520,7 +521,23 @@ function screen(html) {
   $("#bar").hidden = true; $(".tabs").style.display = "none";
 }
 
+// Install hint, as in Book Distribution: on the sign-in screen and My stock, in a browser tab only.
+const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+let installEvt = null, noInstall = false; // installEvt: Android Chrome's install prompt
+function installHint() {
+  if (standalone || noInstall) return "";
+  const msg = isIos ? "Install: tap Share, then Add to Home Screen. Install before signing in." : installEvt ? "Install the app on this phone." : "";
+  if (!msg) return "";
+  return `<div class="install"><p>${msg}</p>${installEvt ? `<button class="hlink" type="button" data-install style="color:var(--accent)">Install</button>` : ""}<button type="button" data-noinstall aria-label="Hide">×</button></div>`;
+}
+const signin = () => screen(`<h1>Book Stock</h1><div class="form"><button class="btn line" data-signin>${GOOGLE}Sign in with Google</button>${installHint()}</div>`);
+const redraw = () => me ? picking || render() : $("[data-signin]") && signin();
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; redraw(); });
+
 document.addEventListener("click", e => {
+  if (e.target.closest("[data-install]")) installEvt?.prompt().then(() => { installEvt = null; redraw(); });
+  if (e.target.closest("[data-noinstall]")) { noInstall = true; redraw(); }
   if (e.target.closest("[data-signin]")) sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
   if (e.target.closest("[data-signout]")) sb.auth.signOut().then(() => location.reload());
 });
@@ -528,7 +545,7 @@ document.addEventListener("click", e => {
 async function boot() {
   const { data: { session } } = await sb.auth.getSession();
   if (location.search.includes("code=")) history.replaceState(null, "", location.pathname); // OAuth return
-  if (!session) return screen(`<h1>Book Stock</h1><button class="btn line" data-signin>${GOOGLE}Sign in with Google</button>`);
+  if (!session) return signin();
   const { data, error } = await sb.rpc("my_person");
   if (error) throw error;
   if (!data[0]) return screen(`<h1>No access</h1><p class="muted">Only Pannaga and Rajavel can use this app for now.</p><button class="link" data-signout>Sign out</button>`);
@@ -537,6 +554,7 @@ async function boot() {
   $(".tabs").style.display = "";
   render();
 }
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 boot().catch(err => { console.error(err); screen(`<h1>Book Stock</h1><p class="muted">${navigator.onLine ? "Could not load" : "No internet"}</p>
   <button class="btn" onclick="location.reload()">Try again</button><button class="link" data-signout>Sign out</button>`); });
 </script>

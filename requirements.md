@@ -106,11 +106,11 @@ Done:
 - Tables: books; people (guests, plus Temple and Chaitanya Center rows); stock entries (kind, from, to, pile, sold, date, who recorded);
   stock lines (entry, book, count, price on that day). Each save goes through one database function, all or nothing.
 - Balances are worked out in the browser from all entries.
-- Audit log trigger; "Saving…" and "No internet" messages; manifest and icons, as in Book Distribution.
+- Audit log trigger; "Saving…" and "No internet" messages; manifest, icons, service worker and install hint, as in Book Distribution.
 
 Planned:
 
-- Daily backup and keep-alive job, service worker, as in Book Distribution.
+- Daily backup and keep-alive job, as in Book Distribution.
 - Edit and delete entries. A return or payment settles the oldest loan first.
 
 ## Open points
