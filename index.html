@@ -33,7 +33,7 @@ const sb = createClient("https://kbpzpwopkfhdbinlyzll.supabase.co", "sb_publisha
 // Shelves (the Center, and any added): hold books for their owners, never owe anything of their own (no selling there yet).
 let PEOPLE = [], TEMPLE = null, SHELVES = new Set(), GUESTS = new Set(); // a guest is a name only (no login)
 const isShelf = p => SHELVES.has(+p);
-const GUEST = p => GUESTS.has(+p) ? ` <span class="tag muted">Guest</span>` : "";
+const TAG = p => GUESTS.has(+p) ? ` <span class="tag muted">Guest</span>` : isShelf(p) ? ` <span class="tag muted">Shelf</span>` : "";
 // Everyone's books sit in piles by whose they are (src): their own, the Temple's (only for whoever took them from the Temple),
 // or the volunteer who owns them. A book's owner is the volunteer who brought it in: their own, or taken from the Temple.
 // kind: lend (from gives to, out of from's pile src; from a volunteer's pile it is a pass: the new holder owes that owner),
@@ -227,7 +227,7 @@ const VIEWS = {
   people() {
     return { html: `<div class="top"><h1>People</h1><button class="round add" data-act="addp" aria-label="Add person or shelf"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
       ${owesMap()}<ul class="list">${[...people(), ...others().filter(isShelf)].map(p => `<li><button class="row" data-person="${p}">
-      <span class="avatar${isShelf(p) ? " sq" : ""}">${PEOPLE[p][0]}</span><div class="info"><div class="name">${PEOPLE[p]}${GUEST(p)}</div><div class="sub">${owes(p)}</div></div></button></li>`).join("")}</ul>` };
+      <span class="avatar${isShelf(p) ? " sq" : ""}">${PEOPLE[p][0]}</span><div class="info"><div class="name">${PEOPLE[p]}${TAG(p)}</div><div class="sub">${owes(p)}</div></div></button></li>`).join("")}</ul>` };
   },
   person() {
     const P = PEOPLE[person], mine = owedBy(person, me), theirs = owedBy(me, person), temple = person == TEMPLE;
