@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Book Stock">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <div class="app std">
@@ -184,27 +184,31 @@ const historyList = list => `<ul class="list">${list.slice().reverse().map(e => 
 const kRs = n => n >= 1000 ? `₹${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : rs(n);
 function owesMap() {
   const W = 360, H = 310, cx = W / 2, cy = 150, R = 118, r = 22;
-  const ids = PEOPLE.map((_, i) => i).filter(i => !isShelf(i)), at = {};
+  const all = PEOPLE.map((_, i) => i), edges = [], st = S();
+  all.forEach(a => all.forEach(b => { const v = !isShelf(a) && !isShelf(b) && value(owedBy(a, b)); if (a != b && v) edges.push({ from: b, to: a, v }); }));
+  // an owner's books on a shelf: a dashed line with the count, no arrowhead (arrows mean money owed)
+  SHELVES.forEach(sh => all.forEach(o => { const n = Object.values(atShelf(st, sh, o)).reduce((t, b) => t + count(b), 0); if (n) edges.push({ from: o, to: sh, n }); }));
+  if (!edges.length) return "";
+  const ids = all.filter(i => edges.some(e => e.from == i || e.to == i)).sort((a, b) => isShelf(a) - isShelf(b) || a - b), at = {}; // only who has an arrow; shelves last
   ids.forEach((p, k) => { const t = -Math.PI / 2 + k * 2 * Math.PI / ids.length; at[p] = [cx + R * Math.cos(t), cy + R * Math.sin(t)]; });
   // Centre the drawing (circles and the names under them): with few people the circle's points sit off-centre.
   const xs = ids.map(p => at[p][0]), ys = ids.map(p => at[p][1]);
   const mx = W / 2 - (Math.min(...xs) + Math.max(...xs)) / 2, my = H / 2 - (Math.min(...ys) - r + Math.max(...ys) + r + 18) / 2;
   ids.forEach(p => { at[p][0] += mx; at[p][1] += my; });
-  const edges = [];
-  ids.forEach(a => ids.forEach(b => { const v = value(owedBy(a, b)); if (a != b && v) edges.push({ from: b, to: a, v }); }));
-  const lines = edges.map(({ from, to, v }) => {
+  const lines = edges.map(({ from, to, v, n }) => {
     const [x1, y1] = at[from], [x2, y2] = at[to], dx = x2 - x1, dy = y2 - y1, d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d;
     const [sx, sy, ex, ey] = [x1 + ux * r, y1 + uy * r, x2 - ux * (r + 4), y2 - uy * (r + 4)];
     const qx = (sx + ex) / 2 - uy * 18, qy = (sy + ey) / 2 + ux * 18; // bend right, so A→B and B→A don't overlap
     const lx = (sx + 2 * qx + ex) / 4, ly = (sy + 2 * qy + ey) / 4, mine = from == me || to == me;
+    if (n) return `<g class="shelf${mine ? " mine" : ""}"><path d="M${sx},${sy} Q${qx},${qy} ${ex},${ey}"/><text x="${lx}" y="${ly}" dy="4">${nb(n)}</text></g>`;
     return `<g class="${mine ? "mine" : ""}"><path d="M${sx},${sy} Q${qx},${qy} ${ex},${ey}" marker-end="url(#ah${mine ? "m" : ""})"/>
       <text x="${lx}" y="${ly}" dy="4">${kRs(v)}</text></g>`;
   }).join("");
   const nodes = ids.map(i => [PEOPLE[i], i]).map(([n, i]) => `<g class="node${i == me ? " me" : ""}" ${i == me ? "" : `data-person="${i}" role="button"`} aria-label="${n}">
-    <circle cx="${at[i][0]}" cy="${at[i][1]}" r="${r}"/>${i == TEMPLE
+    ${isShelf(i) ? `<rect x="${at[i][0] - r}" y="${at[i][1] - r}" width="${2 * r}" height="${2 * r}" rx="8"/>` : `<circle cx="${at[i][0]}" cy="${at[i][1]}" r="${r}"/>`}${i == TEMPLE
       ? `<image href="temple.png" x="${at[i][0] - r}" y="${at[i][1] - r}" width="${2 * r}" height="${2 * r}" clip-path="circle(50%)"/>`
-      : `<text x="${at[i][0]}" y="${at[i][1]}" dy="5">${n[0]}</text>` + (GUESTS.has(i) // a guest's photo covers the initial; a missing one draws nothing
-        ? `<image href="pics/${i}.png" x="${at[i][0] - r}" y="${at[i][1] - r}" width="${2 * r}" height="${2 * r}" clip-path="circle(50%)" onerror="this.remove()"/>` : "")}
+      : `<text x="${at[i][0]}" y="${at[i][1]}" dy="5">${n[0]}</text>` + (GUESTS.has(i) || isShelf(i) // a guest's or shelf's photo covers the initial; a missing one draws nothing
+        ? `<image href="pics/${i}.png" x="${at[i][0] - r}" y="${at[i][1] - r}" width="${2 * r}" height="${2 * r}" clip-path="${isShelf(i) ? "inset(0 round 8px)" : "circle(50%)"}" onerror="this.remove()"/>` : "")}
     <text class="nm" x="${at[i][0]}" y="${at[i][1] + r + 14}">${n}</text></g>`).join("");
   return `<svg class="omap" viewBox="0 0 ${W} ${H}" role="img" aria-label="Who pays whom">
     <defs>${["", "m"].map(k => `<marker id="ah${k}" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z"/></marker>`).join("")}</defs>

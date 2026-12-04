@@ -355,6 +355,9 @@ body:has(.app.std) { background: var(--bg); }
 .cap { margin: -4px 0 0; text-align: center; font-size: 12px; }
 .omap .node .nm { stroke: var(--surface); stroke-width: 4px; }
 .omap path { stroke-width: 1.8; }
+.omap .shelf path { stroke-dasharray: 4 4; }
+.omap .node rect { fill: var(--fill); stroke: var(--line); }
+.omap .node.me rect { fill: var(--accent); stroke: none; }
 .avatar.sq, .avatar.sq img { border-radius: 10px; }
 .std .hlink.wide, .std button.hlink { align-self: flex-start; margin: -4px 0 0 4px; padding: 8px 12px; }
 

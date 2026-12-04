@@ -79,8 +79,8 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
 - **Stock**: Need to pay ₹, Need to get ₹;
   then my books as on every book screen (below): per pile, In hand, at each shelf, and Sold (cash still owed to that
   pile's person). Money from own books isn't tracked. Bar: Sell books, Buy books.
-- **People**: a who-owes-whom map on top (everyone on a circle, arrow from payer to payee with ₹,
-  your arrows in blue; tap a person to open them), then each person with "You need to pay ₹ · N books", "You need to get ₹ · N books", or All clear.
+- **People**: a who-owes-whom map on top (on a circle only those with an arrow: payer to payee with ₹; owner to shelf a dashed line
+  (no arrowhead) with the book count; your arrows in blue; tap a person to open them), then each person with "You need to pay ₹ · N books", "You need to get ₹ · N books", or All clear.
 - **Person** (volunteer): two tabs. **Between us**: "Need to pay A · ₹" and "Need to get from A · ₹", each only when not empty,
   buttons under each group; history (collapsed); no bar. **A's stock**: same sections as my Stock (no totals). Bar: Take books, Give books.
   Opens on Between us, or on A's stock when nothing is pending.
@@ -95,7 +95,7 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
   shelf: Own, Temple's), shown even when only one, except when the books are only in hand (or, on a shelf, only Own); then the picker's language
   tags, then that place's books. Each tab and language tag shows its book count in a blue tag (the name shortens first). Pickers too: the Whose books switch and each language tag show what the pile holds; a language tag also shows how many are picked (solid blue). Tab, place and language carry over between screens.
 - A shelf keeps each owner's books by pile (own or Temple's); Take books from a shelf picks one ("Pannaga's", "Pannaga's Temple's").
-- **Chaitanya Center page**: Books here (by owner, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); it is left off the map.
+- **Chaitanya Center page**: Books here (by owner, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); on the map a square.
 - **History**: my entries, newest first; a give or distribute from someone else's pile says whose.
   Each entry has a bin button: "Delete entry?" (a mistake is fixed by deleting it and entering it again; no edit). Not allowed when
   later entries used its books (a pile would go below zero): "Can't delete", delete those first.
