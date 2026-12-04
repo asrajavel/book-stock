@@ -2,7 +2,15 @@
 
 Stage: clickable mock only (`index.html`, data in memory, starts empty). No backend yet.
 Live at https://asrajavel.github.io/book-stock/ (GitHub Pages from main).
-Separate from the Book Distribution app for now.
+Separate from the Book Distribution app: own repo, own Supabase project, no shared tables (not merging soon).
+
+## First launch
+
+- Only Pannaga uses it: he records every entry, and every entry involves him. No approval flow, no switching person.
+- Others are guests: a name only, added from the person search ("Add as guest"), as in Book Distribution.
+- His current stock goes in with the normal buttons, dated the start day: own books with Buy books,
+  Temple books on credit with Take from the Temple, his books others hold with Give.
+- No push notifications (nobody else to notify).
 
 ## Problem
 
@@ -71,14 +79,31 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
   buttons under each group; history (collapsed); no bar. **A's stock**: same sections as my Stock (no totals). Bar: Take books, Give books.
   Opens on Between us, or on A's stock when nothing is pending.
 - **Temple page**: "Need to pay Temple · ₹" (Return / Pay), history (collapsed). Bar: Take books.
-- **Pickers** for Give, Take and Sell books start with a Whose books switch (Own / Temple's / …).
+- **Pickers** (Buy, Give, Take, Sell, Return, Pay…) are full screens: back arrow top left (asks "Discard changes?"
+  once books are picked; the phone's back too), total and Save in the bottom bar. Give, Take and Sell books start with a Whose books switch (Own / Temple's / …); each pile keeps its own counts.
+  Books are picked as in Book Distribution: language tags (ENG, KIDS, TAM, HIN, KAN, TEL, then A to Z), search by name or initials,
+  common books first. The whole catalogue (Buy, Take from Temple) folds rare books under "More books"; a pile lists all its books.
+  Tags show only languages present; search only when there are more than 8 books.
 - **Chaitanya Center page**: Books here (by owner, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); it is left off the map.
 - **History**: my entries, newest first; a give or distribute from someone else's pile says whose.
 
+## Books
+
+The Book Distribution catalogue, copied once (`books.js`, `covers/`): name, short name, language (3-letter code), kind
+(common, rare, kids), price. New books and price changes are made in both apps.
+
+## Planned build
+
+- Supabase project of its own: Google sign-in (Pannaga only can write; row rules), Postgres.
+- Tables: books; people (guests, plus Temple and Chaitanya Center rows); stock entries (kind, from, to, pile, date, note, who recorded);
+  stock lines (entry, book, count, price on that day). Each save goes through one database function, all or nothing.
+- Balances are worked out in the browser from all entries (as the mock does).
+- Audit log trigger, daily backup and keep-alive job, PWA (manifest, service worker, icons), "Saving…" and "No internet" messages,
+  as in Book Distribution.
+- Edit and delete entries. A return or payment settles the oldest loan first.
+
 ## Open points
 
-- Which loan a return or payment settles when the lender lent from several piles (mock: pile id order; better: oldest first).
-- Price: today's price (mock) or the price on the lend day (parked design).
 - Link to the Book Distribution app: should its sales count as "Out" automatically?
-- Edit/delete entries, duplicate warning.
+- Duplicate warning.
 - Selling at the Chaitanya Center (it would hold the sale cash for each owner until collected).

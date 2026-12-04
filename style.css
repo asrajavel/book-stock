@@ -326,7 +326,9 @@ body:has(.app.std) { background: var(--bg); }
 .tile strong { display: block; font-size: 22px; font-weight: 700; }
 .due { color: var(--due); }
 .acts { display: flex; gap: 10px; } .acts .btn { flex: 1; height: 44px; padding: 0 12px; font-size: 16px; }
-.pick { max-height: 55vh; overflow-y: auto; }
+.pick { flex-shrink: 0; }
+#pick-list { display: flex; flex-direction: column; gap: 8px; }
+.note { margin: -4px 0 0; font-size: 13px; }
 .std .row .sub.due { color: var(--due); }
 .modal.std { background: rgb(0 0 0 / .45); padding-top: 16px; }
 .std .pick .row .sub { white-space: normal; }

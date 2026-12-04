@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Bookstock</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <div class="app std">
@@ -20,14 +20,9 @@
   </div>
 </div>
 <div class="toast" hidden></div>
+<script src="books.js?v=1"></script>
 <script>
 // Mock only: everything lives in memory and resets on reload.
-const BOOKS = [
-  { id: 1, short: "Gita", lang: "English", price: 250, cover: "bhagavad-gita-as-it-is" },
-  { id: 2, short: "Krsna Book", lang: "English", price: 300, cover: "krsna-book" },
-  { id: 3, short: "Raja-Vidya", lang: "English", price: 30, cover: "raja-vidya" },
-  { id: 4, short: "Beyond Birth and Death", lang: "English", price: 30, cover: "beyond-birth-and-death" },
-];
 const PEOPLE = ["Temple", "Pannaga", "Rajavel", "Tarun", "Srikanth", "Chaitanya Center"]; // index is the id; Temple and Center have no login
 const TEMPLE = 0, CENTER = 5; // the Center is a shelf: it holds books for their owners, never owes anything of its own (no selling there yet)
 // Everyone's books sit in piles by whose they are (src): their own, the Temple's (only for whoever took them from the Temple),
@@ -36,18 +31,24 @@ const TEMPLE = 0, CENTER = 5; // the Center is a shelf: it holds books for their
 //       return (books back), pay (from pays to for sold books), add (to's own books), out (books from pile src leave: distributed, gifted, lost)
 let entries = []; // starts empty: the demo is played from zero
 let me = 1, tab = "me", person = null, ptab = "between";
+let picking = false, closePick = null; // a book picker screen is open
 
 const $ = s => document.querySelector(s);
 const rs = n => "₹" + n.toLocaleString("en-IN");
 const day = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const today = () => new Date().toLocaleDateString("en-CA"); // local date, YYYY-MM-DD
 const B = id => BOOKS.find(b => b.id == id);
+const SHORT = b => b.short_name || b.name;
+// One cover per title, shared by every language: covers/<book name as a slug>.webp; none: a grey slot.
+const coverOf = b => `covers/${b.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.webp`;
+const cover = id => `<img class="cover" src="${coverOf(B(id))}" alt="" loading="lazy" onerror="this.outerHTML='<span class=cover style=background:var(--fill)></span>'">`;
+const bookName = id => `${SHORT(B(id))} <span class="lang">${B(id).language}</span>`;
 const nz = o => Object.entries(o).filter(([, n]) => n);
 const pos = o => Object.entries(o).filter(([, n]) => n > 0);
 const count = o => pos(o).reduce((t, [, n]) => t + n, 0);
 const value = o => pos(o).reduce((t, [id, n]) => t + n * B(id).price, 0); // ponytail: today's price; real app copies the price on the lend day
 const nb = n => `${n} book${n == 1 ? "" : "s"}`;
-const books = o => pos(o).map(([id, n]) => `${n} ${B(id).short}${B(id).lang == "English" ? "" : " " + B(id).lang}`).join(", ");
+const books = o => pos(o).map(([id, n]) => `${n} ${SHORT(B(id))}${B(id).language == "ENG" ? "" : " " + B(id).language}`).join(", ");
 const ALL = () => Object.fromEntries(BOOKS.map(b => [b.id, Infinity]));
 const sumOf = list => list.reduce((acc, o) => { for (const [k, n] of Object.entries(o)) acc[k] = (acc[k] || 0) + n; return acc; }, {});
 
@@ -114,11 +115,11 @@ function loanGroups(holder, lender) {
     on.length && `<h2>With others</h2><ul class="list">${on.map(([id, c, k]) => greyRow(id, k, `With ${who(c)} · ${rs(k * B(id).price)}`)).join("")}</ul>`,
   ].filter(Boolean).join("");
 }
-const greyRow = (id, n, sub) => `<li class="row grey"><img class="cover" src="covers/${B(id).cover}.webp" alt="">
-  <div class="info"><div class="name">${B(id).short} <span class="lang">${B(id).lang}</span></div><div class="sub num">${sub}</div></div>
+const greyRow = (id, n, sub) => `<li class="row grey">${cover(id)}
+  <div class="info"><div class="name">${bookName(id)}</div><div class="sub num">${sub}</div></div>
   <div class="end"><strong class="num">${n}</strong></div></li>`;
-const bookRow = (id, n, note = "") => `<li class="row"><img class="cover" src="covers/${B(id).cover}.webp" alt="">
-  <div class="info"><div class="name">${B(id).short} <span class="lang">${B(id).lang}</span></div><div class="sub num">${n < 0 ? `<span class="due">Missing an entry</span>` : note + rs(n * B(id).price)}</div></div>
+const bookRow = (id, n, note = "") => `<li class="row">${cover(id)}
+  <div class="info"><div class="name">${bookName(id)}</div><div class="sub num">${n < 0 ? `<span class="due">Missing an entry</span>` : note + rs(n * B(id).price)}</div></div>
   <div class="end"><strong class="num${n < 0 ? " due" : ""}">${n}</strong></div></li>`;
 const bookList = (o, noteFn = () => "") => `<ul class="list">${nz(o).map(([id, n]) => bookRow(id, n, noteFn(id, n))).join("") || `<li class="empty">None</li>`}</ul>`;
 
@@ -292,54 +293,127 @@ function modal(html) {
   return m;
 }
 
+// Book picker, as in the Book Distribution app: language tags (ENG, KIDS, TAM, HIN, KAN, TEL, then A to Z), search,
+// common books first, rare ones folded under "More books" (whole catalogue only; a pile lists all its books).
+const LANG_ORDER = ["ENG", "KIDS", "TAM", "HIN", "KAN", "TEL"];
+const MAIN = ["BG", "Krsna", "SSR", "JOSD", "SB 1", "RV", "IQ EQ SQ", "BBD", "PQPA", "SC"];
+const tagOf = b => b.kind == "kids" ? "KIDS" : b.language;
+const rank = t => (LANG_ORDER.indexOf(t) + 1) || 99;
+// Part of the name ("krish"), each typed word starting a name word in order, or the initials ("kb").
+function matches(name, q) {
+  const norm = t => t.toLowerCase().replace(/-/g, " ").replace(/\s+/g, " ").trim();
+  q = norm(q); name = norm(name);
+  const nw = name.split(" "), ini = nw.filter(w => w != "of" && w != "and").map(w => w[0]).join("");
+  return !q || name.includes(q) || q.split(" ").every((w, i) => nw[i] && nw[i].startsWith(w)) || ini.startsWith(q.replace(/ /g, ""));
+}
+const SEARCH = `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>`;
+
 function picker(act) {
   const [title, opts, entry, note] = ACTS[act]();
   const qs = opts.map(() => ({})); // each pile keeps its own counts when switching tabs
-  let opt = opts[0], q = qs[0];
-  const m = modal(`<h3>${title}</h3>${note ? `<p class="muted cap">${note}</p>` : ""}
-    ${opts.length > 1 ? `<div class="seg" role="group">${opts.map((o, i) => `<button data-o="${i}" aria-pressed="${!i}">${o.label}</button>`).join("")}</div>` : ""}
-    <ul class="list pick"></ul>
-    <div class="muted" id="pv">0 books</div>
-    <div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn" data-ok disabled>Save</button></div>`);
+  let opt = opts[0], q = qs[0], lang = null, find = "", more = false, seen = {};
+  // A full screen over the current one: back arrow (or the phone's back) leaves it, asking first if books are picked.
+  const m = $(".app");
+  picking = true; history.pushState({ pick: 1 }, "");
+  $("#view").innerHTML = `<div class="top"><button class="round" data-x aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>${title}</h1></div>
+    ${note ? `<p class="muted note">${note}</p>` : ""}
+    <div class="pickhead">${opts.length > 1 ? `<div class="seg" role="group">${opts.map((o, i) => `<button data-o="${i}" aria-pressed="${!i}">${o.label}</button>`).join("")}</div>` : ""}
+    <label class="field" aria-label="Search books">${SEARCH}<input type="search" placeholder="Search books"></label>
+    <div class="chips" role="group" aria-label="Books"><i class="cind" aria-hidden="true"></i></div></div>
+    <div id="pick-list"></div>`;
+  $("#bar").hidden = false;
+  $("#bar").innerHTML = `<div class="total num"><strong id="pv">0 books</strong><span class="muted" id="pva"></span></div><button class="btn" data-ok disabled>Save</button>`;
+  $(".tabs").style.display = "none";
+  scrollTo(0, 0);
+  const close = () => { picking = false; closePick = null; $(".tabs").style.display = ""; render(); };
+  const leave = () => { // back arrow or phone back
+    if (!qs.some(count)) return close();
+    const d = modal(`<h3>Discard changes?</h3><div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn danger" data-go>Discard</button></div>`);
+    d.querySelector("[data-go]").onclick = () => { d.remove(); close(); history.back(); };
+    history.pushState({ pick: 1 }, ""); // still on the picker until Discard
+  };
+  closePick = leave;
+  m.querySelector("#view [data-x]").onclick = () => history.back();
+  const all = () => pos(opt ? opt.limits : {}).map(([id]) => B(id));
   const sum = () => {
-    m.querySelector("#pv").textContent = count(q) ? `${nb(count(q))} · ${rs(value(q))}` : "0 books";
+    m.querySelector("#pv").textContent = nb(count(q));
+    m.querySelector("#pva").textContent = rs(value(q));
     m.querySelector("[data-ok]").disabled = !count(q);
   };
-  const fill = () => {
-    m.querySelector(".pick").innerHTML = pos(opt ? opt.limits : {}).map(([id, max]) => `<li class="row${q[id] ? " on" : ""}" data-id="${id}"><img class="cover" src="covers/${B(id).cover}.webp" alt="">
-      <div class="info"><div class="name">${B(id).short} <span class="lang">${B(id).lang}</span></div><div class="sub num">${max < Infinity ? `of ${max} · ` : ""}${rs(B(id).price)}</div></div>
-      <div class="step"><button data-d="-1"${q[id] ? "" : " disabled"} aria-label="Less">−</button><output>${q[id] || 0}</output><button class="plus" data-d="1"${q[id] >= max ? " disabled" : ""} aria-label="More">+</button></div></li>`).join("") || `<li class="empty">No books</li>`;
-    sum();
+  const row = b => {
+    const n = q[b.id] || 0, max = opt.limits[b.id];
+    return `<li class="row${n ? " on" : ""}" data-id="${b.id}">${cover(b.id)}
+      <div class="info"><div class="name">${bookName(b.id)}</div><div class="sub num">${max < Infinity ? `of ${max} · ` : ""}${rs(b.price)}</div></div>
+      <div class="step"><button data-d="-1"${n ? "" : " disabled"} aria-label="Less">−</button><output>${n}</output><button class="plus" data-d="1"${n >= max ? " disabled" : ""} aria-label="More">+</button></div></li>`;
   };
+  const chips = () => {
+    const books = all(), tags = [...new Set(books.map(tagOf))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+    if (!tags.includes(lang)) lang = tags[0];
+    const el = m.querySelector(".chips");
+    el.style.display = tags.length < 2 ? "none" : "";
+    m.querySelector(".field").style.display = books.length <= 8 ? "none" : "";
+    el.innerHTML = `<i class="cind" aria-hidden="true"></i>` + tags.map(t => {
+      const n = count(Object.fromEntries(pos(q).filter(([id]) => tagOf(B(id)) == t)));
+      return `<button class="chip" data-lang="${t}" aria-pressed="${t == lang}">${t}${n ? `<b>${n}</b>` : ""}</button>`;
+    }).join("");
+    const on = el.querySelector('[aria-pressed="true"]');
+    if (on) el.firstChild.style.cssText = `left:${on.offsetLeft}px;width:${on.offsetWidth}px`;
+  };
+  const list = () => {
+    const whole = Object.values(opt?.limits || {}).includes(Infinity);
+    const here = all().filter(b => tagOf(b) == lang && (matches(b.name, find) || matches(b.short_name || "", find)));
+    const at = b => MAIN.indexOf(b.short_name);
+    const main = here.filter(b => b.kind != "rare").sort((a, b) => at(a) - at(b)), rare = here.filter(b => b.kind == "rare").sort((a, b) => SHORT(a).localeCompare(SHORT(b)));
+    const ul = bs => bs.length ? `<ul class="list pick">${bs.map(row).join("")}</ul>` : "";
+    let html;
+    if (!here.length) html = `<ul class="list pick"><li class="empty">${opt ? "No book found" : "No books"}</li></ul>`;
+    else if (!whole || find || !rare.length) html = ul([...main, ...rare]);
+    else {
+      const kept = rare.filter(b => q[b.id] || seen[b.id]); // folded, books already entered stay listed
+      seen = Object.fromEntries(kept.map(b => [b.id, 1]));
+      const n = count(Object.fromEntries(pos(q).filter(([id]) => rare.some(b => b.id == id))));
+      html = ul(main) + `<button class="link" data-more aria-expanded="${more}" style="width:100%">${more ? "Fewer books" : "More books"}${n ? ` · ${n}` : ""}</button>` + ul(more ? rare : kept);
+    }
+    m.querySelector("#pick-list").innerHTML = html;
+  };
+  const fill = () => { chips(); list(); sum(); };
   fill();
   m.querySelector(".seg")?.addEventListener("click", e => {
     const b = e.target.closest("[data-o]"); if (!b) return;
-    opt = opts[+b.dataset.o]; q = qs[+b.dataset.o];
+    opt = opts[+b.dataset.o]; q = qs[+b.dataset.o]; seen = {}; more = false;
     m.querySelectorAll("[data-o]").forEach(x => x.setAttribute("aria-pressed", x == b));
     fill();
   });
-  m.querySelector(".pick").onclick = e => {
+  m.querySelector(".chips").onclick = e => {
+    const c = e.target.closest("[data-lang]"); if (!c) return;
+    lang = c.dataset.lang; seen = {}; more = false;
+    chips(); list();
+  };
+  m.querySelector("input").oninput = e => { find = e.target.value; list(); };
+  m.querySelector("#pick-list").onclick = e => {
+    if (e.target.closest("[data-more]")) { more = !more; seen = {}; return list(); }
     const b = e.target.closest("[data-d]"); if (!b) return;
-    const row = b.closest("[data-id]"), id = row.dataset.id, max = opt.limits[id];
+    const r = b.closest("[data-id]"), id = r.dataset.id, max = opt.limits[id];
     q[id] = Math.max(0, Math.min(max, (q[id] || 0) + +b.dataset.d));
-    row.querySelector("output").textContent = q[id];
-    row.querySelector("[data-d='-1']").disabled = !q[id];
-    row.querySelector("[data-d='1']").disabled = q[id] >= max;
-    row.classList.toggle("on", q[id] > 0);
-    sum();
+    if (!q[id]) delete q[id];
+    r.outerHTML = row(B(id));
+    const mb = m.querySelector("[data-more]");
+    if (mb) { const n = count(Object.fromEntries(pos(q).filter(([k]) => B(k).kind == "rare" && tagOf(B(k)) == lang)));
+      mb.textContent = (more ? "Fewer books" : "More books") + (n ? ` · ${n}` : ""); }
+    chips(); sum();
   };
   m.querySelector("[data-ok]").onclick = () => {
     const e = { ...entry, ...(opt.src != null && { src: opt.src }), date: today(), lines: Object.fromEntries(pos(q)) };
     if (e.kind == "lend" && e.src == e.to) { e.kind = "return"; delete e.src; } // giving someone their own books back is a return
     entries.push(e);
     const other = e.from == me ? e.to : e.from; // the side that didn't record gets a push (real app)
-    m.remove(); render(); toast(`${phrase(e)}: ${books(e.lines)}${other != null && other != TEMPLE && other != CENTER ? ` · ${PEOPLE[other]} notified` : ""}`);
+    close(); history.back(); toast(`${phrase(e)}: ${books(e.lines)}${other != null && other != TEMPLE && other != CENTER ? ` · ${PEOPLE[other]} notified` : ""}`);
   };
 }
 
 document.addEventListener("click", e => {
   const t = e.target.closest("[data-tab],[data-person],[data-back],[data-act],[data-ptab]");
-  if (!t || t.closest(".modal")) return;
+  if (!t || t.closest(".modal") || picking) return;
   if (t.dataset.tab) { tab = t.dataset.tab; person = null; }
   else if (t.dataset.person) { person = +t.dataset.person; ptab = between(person) ? "between" : "stock"; }
   else if (t.dataset.ptab) ptab = t.dataset.ptab;
@@ -351,6 +425,7 @@ document.addEventListener("click", e => {
   } else return picker(t.dataset.act);
   render();
 });
+addEventListener("popstate", () => closePick?.());
 render();
 </script>
 </body>
