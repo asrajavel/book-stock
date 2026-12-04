@@ -94,7 +94,7 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
 - **Book screens** (Stock, a person's stock, a shelf page): Whose books tabs (Own, Temple's, Pannaga's…; on a shelf, one per
   owner by name, mine first, shown even when only one, so a Temple's pile reads as its owner's; elsewhere none when only one), then place tabs (Stock: In hand, each shelf, Sold with "To pay <person> · ₹";
   shelf: Own, Temple's), shown even when only one, except when the books are only in hand (or, on a shelf, only Own); then the picker's language
-  tags, then that place's books. Each tab and language tag shows its book count in a blue tag (the name shortens first). Pickers too: the Whose books switch and each language tag show what the pile holds; a language tag also shows how many are picked (solid blue). Tab, place and language carry over between screens.
+  tags, then that place's books. Each tab and language tag shows its book count in a blue tag (a row of tabs that runs out of room scrolls sideways, like the language tags). Pickers too: the Whose books switch and each language tag show what the pile holds; a language tag also shows how many are picked (solid blue). Tab, place and language carry over between screens.
 - A shelf keeps each owner's books by pile (own or Temple's); Take books from a shelf picks one by owner's name ("Pannaga's", "Pannaga's Temple's"), the switch shown even when only one.
 - **Chaitanya Center page**: Books here (by owner's name, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); on the map a square.
 - **History**: my entries, newest first; a give or distribute from someone else's pile says whose.

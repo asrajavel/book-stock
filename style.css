@@ -56,8 +56,10 @@ button { cursor: pointer; }
 .form { display: flex; flex-direction: column; gap: 10px; }
 
 /* segmented control and chips */
-.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; background: var(--line); border-radius: 12px; }
-.seg button { height: 40px; border: 0; border-radius: 9px; background: transparent; font-weight: 500; }
+/* tabs scroll sideways when they run out of room, like the language tags */
+.seg { display: flex; overflow-x: auto; scrollbar-width: none; gap: 4px; padding: 4px; background: var(--line); border-radius: 12px; }
+.seg::-webkit-scrollbar { display: none; }
+.seg button { flex: 1 0 auto; height: 40px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; font-weight: 500; white-space: nowrap; }
 .seg button[aria-pressed="true"] { background: var(--surface); font-weight: 600; }
 .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -2px; padding: 2px; }
 .chips::-webkit-scrollbar { display: none; }
@@ -369,7 +371,6 @@ body:has(.app.std) { background: var(--bg); }
 .hist > summary h2::after { content: " ▸"; }
 .hist[open] > summary h2::after { content: " ▾"; }
 .ptabs, .vtabs { margin: 0 0 4px; }
-:is(.vtabs, .pickhead .seg) button { display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; padding: 0 6px; }
-:is(.vtabs, .pickhead .seg) button > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+:is(.vtabs, .pickhead .seg) button { display: flex; align-items: center; justify-content: center; gap: 5px; }
 :is(.vtabs, .pickhead .seg) .tag { flex-shrink: 0; vertical-align: 0; }
 .std .chips .chip:disabled { color: var(--muted); opacity: .45; }

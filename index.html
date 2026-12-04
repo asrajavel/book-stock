@@ -356,7 +356,13 @@ let lastTi = -1;
 function render() {
   const v = VIEWS[isShelf(person) ? "center" : person != null ? "person" : tab]();
   const was = $(".vchips [aria-pressed=true]")?.offsetLeft, sl = $(".vchips")?.scrollLeft;
+  const segSl = [...document.querySelectorAll("#view .seg")].map(r => r.scrollLeft);
   $("#view").innerHTML = v.html;
+  document.querySelectorAll("#view .seg").forEach((row, i) => { // keep each tab row where it was; scroll only to bring the selected tab into view
+    const b = row.querySelector("[aria-pressed=true]"); row.scrollLeft = segSl[i] ?? 0; if (!b) return;
+    const x = b.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (x.right > r.right) row.scrollLeft += x.right - r.right + 8; else if (x.left < r.left) row.scrollLeft -= r.left - x.left + 8;
+  });
   const on = $(".vchips [aria-pressed=true]"), ind = $(".vchips .cind");
   if (on) { ind.style.cssText = `left:${on.offsetLeft}px;width:${on.offsetWidth}px`; const row = on.parentElement; // keep the row where it was; scroll only to bring the tag into view
     row.scrollLeft = Math.min(Math.max(sl ?? 0, on.offsetLeft + on.offsetWidth - row.clientWidth + 8), on.offsetLeft - 8);
