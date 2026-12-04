@@ -88,6 +88,9 @@ function state() {
   return { hold, loans };
 }
 const S = () => state();
+// Book counts below zero in any pile if entries were only `list` (deleting an entry must not leave books "Missing an entry").
+const below = list => { const all = entries; entries = list; const { hold } = state(); entries = all;
+  return Object.values(hold).flatMap(Object.values).flatMap(Object.values).filter(n => n < 0).length; };
 const pile = (p, src) => (S().hold[p] || {})[src] || {};
 const owedBy = (a, b) => sumOf(Object.values((S().loans[a] || {})[b] || {})); // books b has from a, not yet returned or paid
 const onward = (p, src) => Object.entries(S().loans[p] || {}).map(([c, byS]) => [+c, byS[src] || {}]); // p's pile src lent on to c
@@ -458,6 +461,8 @@ document.addEventListener("click", e => {
   else if (t.hasAttribute("data-back")) person = null;
   else if (t.dataset.entry) { // delete an entry (to fix a mistake: delete it, then enter it again)
     const id = +t.dataset.entry, rows = entries.filter(x => x.id == id); // a Pay cash entry shows as its sale and its payment
+    if (below(entries.filter(x => x.id != id)) > below(entries)) return modal(`<h3>Can't delete</h3>
+      <p class="muted">Some of these books were given or sold later. Delete those entries first.</p><button class="btn soft" data-x>OK</button>`);
     const d = modal(`<h3>Delete entry?</h3><ul class="list">${rows.map(x => `<li class="row">${historyLine(x)}</li>`).join("")}</ul>
       <div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn danger" data-go>Delete</button></div>`);
     const go = d.querySelector("[data-go]");

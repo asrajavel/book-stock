@@ -92,7 +92,8 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
   Every screen shows all language tags: those with books there first, the rest greyed out after them; search only when there are more than 8 books.
 - **Chaitanya Center page**: Books here (by owner, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); it is left off the map.
 - **History**: my entries, newest first; a give or distribute from someone else's pile says whose.
-  Tap an entry: "Delete entry?" (a mistake is fixed by deleting it and entering it again; no edit).
+  Tap an entry: "Delete entry?" (a mistake is fixed by deleting it and entering it again; no edit). Not allowed when
+  later entries used its books (a pile would go below zero): "Can't delete", delete those first.
 
 ## Books
 
