@@ -294,24 +294,27 @@ function modal(html) {
 
 function picker(act) {
   const [title, opts, entry, note] = ACTS[act]();
-  let opt = opts[0], q = {};
+  const qs = opts.map(() => ({})); // each pile keeps its own counts when switching tabs
+  let opt = opts[0], q = qs[0];
   const m = modal(`<h3>${title}</h3>${note ? `<p class="muted cap">${note}</p>` : ""}
     ${opts.length > 1 ? `<div class="seg" role="group">${opts.map((o, i) => `<button data-o="${i}" aria-pressed="${!i}">${o.label}</button>`).join("")}</div>` : ""}
     <ul class="list pick"></ul>
     <div class="muted" id="pv">0 books</div>
     <div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn" data-ok disabled>Save</button></div>`);
+  const sum = () => {
+    m.querySelector("#pv").textContent = count(q) ? `${nb(count(q))} · ${rs(value(q))}` : "0 books";
+    m.querySelector("[data-ok]").disabled = !count(q);
+  };
   const fill = () => {
-    q = {};
-    m.querySelector(".pick").innerHTML = pos(opt ? opt.limits : {}).map(([id, max]) => `<li class="row" data-id="${id}"><img class="cover" src="covers/${B(id).cover}.webp" alt="">
+    m.querySelector(".pick").innerHTML = pos(opt ? opt.limits : {}).map(([id, max]) => `<li class="row${q[id] ? " on" : ""}" data-id="${id}"><img class="cover" src="covers/${B(id).cover}.webp" alt="">
       <div class="info"><div class="name">${B(id).short} <span class="lang">${B(id).lang}</span></div><div class="sub num">${max < Infinity ? `of ${max} · ` : ""}${rs(B(id).price)}</div></div>
-      <div class="step"><button data-d="-1" disabled aria-label="Less">−</button><output>0</output><button class="plus" data-d="1" aria-label="More">+</button></div></li>`).join("") || `<li class="empty">No books</li>`;
-    m.querySelector("#pv").textContent = "0 books";
-    m.querySelector("[data-ok]").disabled = true;
+      <div class="step"><button data-d="-1"${q[id] ? "" : " disabled"} aria-label="Less">−</button><output>${q[id] || 0}</output><button class="plus" data-d="1"${q[id] >= max ? " disabled" : ""} aria-label="More">+</button></div></li>`).join("") || `<li class="empty">No books</li>`;
+    sum();
   };
   fill();
   m.querySelector(".seg")?.addEventListener("click", e => {
     const b = e.target.closest("[data-o]"); if (!b) return;
-    opt = opts[+b.dataset.o];
+    opt = opts[+b.dataset.o]; q = qs[+b.dataset.o];
     m.querySelectorAll("[data-o]").forEach(x => x.setAttribute("aria-pressed", x == b));
     fill();
   });
@@ -323,8 +326,7 @@ function picker(act) {
     row.querySelector("[data-d='-1']").disabled = !q[id];
     row.querySelector("[data-d='1']").disabled = q[id] >= max;
     row.classList.toggle("on", q[id] > 0);
-    m.querySelector("#pv").textContent = `${nb(count(q))} · ${rs(value(q))}`;
-    m.querySelector("[data-ok]").disabled = !count(q);
+    sum();
   };
   m.querySelector("[data-ok]").onclick = () => {
     const e = { ...entry, ...(opt.src != null && { src: opt.src }), date: today(), lines: Object.fromEntries(pos(q)) };
