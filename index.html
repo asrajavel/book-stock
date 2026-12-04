@@ -333,10 +333,11 @@ const ACTS = {
 let lastTi = -1;
 function render() {
   const v = VIEWS[isShelf(person) ? "center" : person != null ? "person" : tab]();
-  const was = $(".vchips [aria-pressed=true]")?.offsetLeft;
+  const was = $(".vchips [aria-pressed=true]")?.offsetLeft, sl = $(".vchips")?.scrollLeft;
   $("#view").innerHTML = v.html;
   const on = $(".vchips [aria-pressed=true]"), ind = $(".vchips .cind");
-  if (on) { ind.style.cssText = `left:${on.offsetLeft}px;width:${on.offsetWidth}px`; on.parentElement.scrollLeft = on.offsetLeft - 60;
+  if (on) { ind.style.cssText = `left:${on.offsetLeft}px;width:${on.offsetWidth}px`; const row = on.parentElement; // keep the row where it was; scroll only to bring the tag into view
+    row.scrollLeft = Math.min(Math.max(sl ?? 0, on.offsetLeft + on.offsetWidth - row.clientWidth + 8), on.offsetLeft - 8);
     if (was != null && was != on.offsetLeft && !still.matches) // the pill slides from the last tag, as in the picker
       ind.animate([{ transform: `translateX(${was - on.offsetLeft}px)` }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.2, .8, .2, 1)" }); }
   $("#bar").hidden = !v.bar;
