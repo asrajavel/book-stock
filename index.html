@@ -326,15 +326,14 @@ const VIEWS = {
     };
   },
   history() {
-    return { html: `<div class="top"><h1>History</h1>${acct()}</div>${historyList(entries.filter(e => e.from == me || e.to == me || ((e.kind == "lend" || e.kind == "out") && e.src == me)))}` };
+    return { html: `<div class="top"><h1>History</h1>${acct()}</div>${historyList(entries.filter(e => e.from == me || e.to == me || ((e.kind == "lend" || e.kind == "out") && e.src == me) || (e.by == me && isShelf(e.from))))}` };
   },
 };
 
 // Whose books: one option per pile the holder has books in (the Temple has one endless pile).
 const piles = holder => holder == TEMPLE ? [{ src: TEMPLE, label: "", limits: ALL() }]
   : isShelf(holder) ? Object.entries(S().hold[holder] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(me)).flatMap(([o]) => // a shelf: each owner's own and Temple's
-    Object.entries(atShelf(S(), holder, +o)).filter(([, b]) => pos(b).length).sort(ownFirst(o)).map(([s, b]) => ({ src: +o, sub: +s, limits: b,
-      label: PEOPLE[o] + "'s" + (s == TEMPLE ? " Temple's" : "") })))
+    Object.entries(atShelf(S(), holder, +o)).filter(([, b]) => pos(b).length).sort(ownFirst(o)).map(([s, b]) => ({ src: +o, sub: +s, limits: b })))
   : Object.entries(S().hold[holder] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(holder))
     .map(([src, o]) => ({ src: +src, label: pileName(holder, +src), limits: o }));
 const one = limits => [{ limits }];
@@ -458,6 +457,8 @@ const SEARCH = `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d=
 
 function picker(act) {
   const [title, opts, entry, note] = ACTS[act]();
+  // Taking from a shelf: who took (me first, then every other person); the entry names them as the taker.
+  const takers = act == "take" && isShelf(person) ? [me, ...people().filter(p => p != TEMPLE)] : [];
   const qs = opts.map(() => ({})); // each pile keeps its own counts when switching tabs
   let opt = opts[0], q = qs[0], lang = null, find = "", more = false, seen = {};
   // A full screen over the current one: back arrow (or the phone's back) leaves it, asking first if books are picked.
@@ -465,7 +466,8 @@ function picker(act) {
   picking = true;
   $("#view").innerHTML = `<div class="top"><button class="round" data-x aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>${title}</h1></div>
     ${note ? `<p class="muted note">${note}</p>` : ""}
-    <div class="pickhead">${opts.length > 1 || opts[0]?.sub != null ?`<div class="seg" role="group">${opts.map((o, i) => `<button data-o="${i}" aria-pressed="${!i}"><span>${o.label}</span>${num(o.limits && count(o.limits))}</button>`).join("")}</div>` : ""}
+    <div class="pickhead">${takers.length ? `<label class="field"><span class="muted" style="white-space:nowrap">Taken by</span><select class="who">${takers.map(p => `<option value="${p}">${p == me ? "Me" : PEOPLE[p]}</option>`).join("")}</select></label>` : ""}
+    <div class="piles"></div>
     <label class="field" aria-label="Search books">${SEARCH}<input type="search" placeholder="Search books"></label>
     <div class="chips" role="group" aria-label="Books"><i class="cind" aria-hidden="true"></i></div></div>
     <div id="pick-list"></div>`;
@@ -497,7 +499,7 @@ function picker(act) {
     const books = all(), has = new Set(books.map(tagOf)), tags = tagsFor(has);
     if (!has.has(lang)) lang = tags.find(t => has.has(t)) || null;
     const el = m.querySelector(".chips"), was = [el.firstChild.offsetLeft, el.firstChild.offsetWidth, el.firstChild.style.width];
-    m.querySelector(".field").style.display = books.length <= 8 ? "none" : "";
+    m.querySelector("[type=search]").parentElement.style.display = books.length <= 8 ? "none" : "";
     el.innerHTML = `<i class="cind" aria-hidden="true"></i>` + tags.map(t => {
       const n = count(only(q, t)), here = opt && count(only(opt.limits, t)); // picked; in the pile (none for the whole catalogue)
       return `<button class="chip" data-lang="${t}" aria-pressed="${t == lang}"${has.has(t) ? "" : " disabled"}>${t}${here < Infinity ? num(here) : ""}${n ? `<b>${n}</b>` : ""}</button>`;
@@ -528,18 +530,30 @@ function picker(act) {
   };
   const fill = () => { chips(); list(); sum(); };
   fill();
-  m.querySelector(".seg")?.addEventListener("click", e => {
-    const b = e.target.closest("[data-o]"); if (!b) return;
-    opt = opts[+b.dataset.o]; q = qs[+b.dataset.o]; seen = {}; more = false;
-    m.querySelectorAll("[data-o]").forEach(x => x.setAttribute("aria-pressed", x == b));
-    fill();
+  if (takers.length) m.querySelector(".who").onchange = e => entry.to = +e.target.value;
+  // Whose books: one tab per pile; on a shelf two rows, the owner ("Pannaga's") then that owner's Own / Temple's
+  // (the second row left out when the owner has only Own there).
+  const shelf = opts[0]?.sub != null;
+  const tabRow = items => `<div class="seg" role="group">${items.map(([k, v, label, n, on]) => `<button data-${k}="${v}" aria-pressed="${on}"><span>${label}</span>${num(n)}</button>`).join("")}</div>`;
+  const drawPiles = () => {
+    const owners = [...new Set(opts.map(o => o.src))], mine = opts.map((o, i) => [o, i]).filter(([o]) => o.src == opt.src);
+    m.querySelector(".piles").innerHTML = !shelf ? (opts.length > 1 ? tabRow(opts.map((o, i) => ["o", i, o.label, o.limits && count(o.limits), o == opt])) : "")
+      : tabRow(owners.map(s => ["own", s, PEOPLE[s] + "'s", opts.filter(o => o.src == s).reduce((t, o) => t + count(o.limits), 0), s == opt.src]))
+        + (mine.length == 1 && mine[0][0].sub != TEMPLE ? "" : tabRow(mine.map(([o, i]) => ["o", i, o.sub == TEMPLE ? "Temple's" : "Own", count(o.limits), o == opt])));
+  };
+  drawPiles();
+  m.querySelector(".piles").addEventListener("click", e => {
+    const b = e.target.closest("[data-o],[data-own]"); if (!b) return;
+    const i = b.dataset.o != null ? +b.dataset.o : opts.findIndex(o => o.src == +b.dataset.own);
+    opt = opts[i]; q = qs[i]; seen = {}; more = false;
+    drawPiles(); fill();
   });
   m.querySelector(".chips").onclick = e => {
     const c = e.target.closest("[data-lang]"); if (!c) return;
     lang = c.dataset.lang; seen = {}; more = false;
     chips(); list();
   };
-  m.querySelector("input").oninput = e => { find = e.target.value; list(); };
+  m.querySelector("[type=search]").oninput = e => { find = e.target.value; list(); };
   m.querySelector("#pick-list").onclick = e => {
     if (e.target.closest("[data-more]")) { more = !more; seen = {}; return list(); }
     const b = e.target.closest("[data-d]"); if (!b) return;
@@ -635,7 +649,7 @@ async function load() {
   const allEntries = async () => { // PostgREST returns at most 1000 rows a request: page until a short page
     const rows = [];
     for (let at = 0; ; at += 1000) {
-      const { data, error } = await sb.from("entries").select("id, kind, from_id, to_id, src_id, sub_id, sold, at, entry_lines(book_id, qty)")
+      const { data, error } = await sb.from("entries").select("id, kind, from_id, to_id, src_id, sub_id, sold, at, recorded_by, entry_lines(book_id, qty)")
         .order("at").order("id").range(at, at + 999);
       if (error) throw error;
       rows.push(...data);
@@ -653,7 +667,7 @@ async function load() {
     if (r.kind == "person" && !r.is_admin) GUESTS.add(r.id);
   }
   entries = rows.flatMap(r => {
-    const x = { id: r.id, kind: r.kind, from: r.from_id, to: r.to_id, src: r.src_id, sub: r.sub_id, date: r.at,
+    const x = { id: r.id, kind: r.kind, from: r.from_id, to: r.to_id, src: r.src_id, sub: r.sub_id, by: r.recorded_by, date: r.at,
       lines: Object.fromEntries(r.entry_lines.map(l => [l.book_id, l.qty])) };
     return r.sold ? [{ ...x, kind: "out", src: r.to_id, to: null }, x] : [x]; // sold, then paid
   });

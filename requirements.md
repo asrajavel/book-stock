@@ -6,7 +6,8 @@ Separate from the Book Distribution app: own repo, own Supabase project, no shar
 
 ## First launch
 
-- Only Pannaga and Rajavel use it (both admins): each records their own entries, so every entry involves the one recording it.
+- Only Pannaga and Rajavel use it (both admins): each records their own entries, so every entry involves the one recording it
+  (except Take books from a shelf, which can name anyone as the taker).
   No approval flow. Either admin can switch to the other's view from the account menu (remembered on that phone);
   entries then record as that person.
 - Others are guests: a name only, tagged "Guest", as in Book Distribution. The round + on People adds a Person (guest)
@@ -95,9 +96,10 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
   owner by name, mine first, shown even when only one, so a Temple's pile reads as its owner's; elsewhere none when only one), then place tabs (Stock: In hand, each shelf, Sold with "To pay <person> · ₹";
   shelf: Own, Temple's), shown even when only one, except when the books are only in hand (or, on a shelf, only Own); then the picker's language
   tags, then that place's books. Each tab and language tag shows its book count in a blue tag (a row of tabs that runs out of room scrolls sideways, like the language tags). Pickers too: the Whose books switch and each language tag show what the pile holds; a language tag also shows how many are picked (solid blue). Tab, place and language carry over between screens.
-- A shelf keeps each owner's books by pile (own or Temple's); Take books from a shelf picks one by owner's name ("Pannaga's", "Pannaga's Temple's"), the switch shown even when only one.
+- A shelf keeps each owner's books by pile (own or Temple's); Take books from a shelf picks the owner ("Pannaga's", shown even when only one), then a second row Own / Temple's
+  (left out when that owner has only Own there); above them a "Taken by" dropdown (Me, then each person) records the take for that person.
 - **Chaitanya Center page**: Books here (by owner's name, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); on the map a square.
-- **History**: my entries, newest first; a give or distribute from someone else's pile says whose.
+- **History**: my entries (and shelf takes I recorded for others), newest first; a give or distribute from someone else's pile says whose.
   Each entry has a bin button: "Delete entry?" (a mistake is fixed by deleting it and entering it again; no edit). Not allowed when
   later entries used its books (a pile would go below zero): "Can't delete", delete those first.
 
