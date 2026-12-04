@@ -216,7 +216,7 @@ body:has(.app.std) { background: var(--bg); }
 /* one grouped list, hairlines inset past the cover */
 .std .list { gap: 0; background: var(--surface); border-radius: 12px; overflow: hidden; }
 .std .list > li + li, .std .list > li.row + li.row { background: linear-gradient(var(--line), var(--line)) 16px 0 / 100% 1px no-repeat; }
-.std #pick-list > li + li { background-position: 62px 0; }
+.std .pick > li + li { background-position: 62px 0; }
 .std .list:has(.avatar) > li + li, .std .list:has(.avatar) > li.row + li.row { background-position: 68px 0; }
 .std .list .row { gap: 14px; padding: 10px 12px 10px 14px; border: 0; border-radius: 0; background: transparent; }
 .std .row .name { font-size: 17px; font-weight: 600; }
@@ -295,6 +295,7 @@ body:has(.app.std) { background: var(--bg); }
 .std .hlink { border: 0; background: none; padding: 8px 12px; margin: -8px 0; color: var(--accent); font-size: 15px; font-weight: 500; }
 .std .row .round { width: 44px; height: 44px; background: transparent; color: var(--accent); }
 .std .row .round[aria-label^="Remove"], .std .row .round[aria-label^="Reject"] { color: var(--muted); }
+.std .row .round.del { color: var(--due); }
 .std .btn.danger { background: var(--due); color: var(--accent-fg); }
 .std .bar .total strong { white-space: nowrap; }
 .std .evf label.row:focus-within { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 12px; }

@@ -7,22 +7,26 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Book Stock">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <div class="app std">
-  <div id="view"></div>
+  <div id="view"><div class="center"><p class="muted" style="text-align:center">Loading…</p></div></div>
   <div class="bottom">
     <div class="bar" id="bar" hidden></div>
-    <nav class="tabs" style="--n:3">
-      <span class="ind"></span>
+    <nav class="tabs" aria-label="Sections" style="--n:3;display:none">
+      <span class="ind" aria-hidden="true"></span>
       <button data-tab="me"><svg viewBox="0 0 24 24"><path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/></svg>Stock</button>
       <button data-tab="people"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 14.3c2.1.7 3.5 2.8 3.5 5.7"/></svg>People</button>
       <button data-tab="history"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>History</button>
     </nav>
   </div>
 </div>
-<div class="toast" hidden></div>
+<div class="toast" role="status" hidden></div>
 <script src="books.js?v=1"></script>
 <script type="module">
 // Book Stock. Behaviour follows requirements.md; data lives in Supabase (schema.sql), sign-in as in Book Distribution.
@@ -32,6 +36,8 @@ const sb = createClient("https://kbpzpwopkfhdbinlyzll.supabase.co", "sb_publisha
 // PEOPLE[id] = name (a sparse array by people id). The Temple and shelves have no login.
 // Shelves (the Center, and any added): hold books for their owners, never owe anything of their own (no selling there yet).
 let PEOPLE = [], TEMPLE = null, SHELVES = new Set(), GUESTS = new Set(); // a guest is a name only (no login)
+// The Temple shows the ISKCON lotus (temple.png); everyone else their initial.
+const face = p => p == TEMPLE ? `<img src="temple.png" alt="">` : PEOPLE[p][0];
 const isShelf = p => SHELVES.has(+p);
 const TAG = p => GUESTS.has(+p) ? ` <span class="tag muted">Guest</span>` : isShelf(p) ? ` <span class="tag muted">Shelf</span>` : "";
 // Everyone's books sit in piles by whose they are (src): their own, the Temple's (only for whoever took them from the Temple),
@@ -39,18 +45,25 @@ const TAG = p => GUESTS.has(+p) ? ` <span class="tag muted">Guest</span>` : isSh
 // kind: lend (from gives to, out of from's pile src; from a volunteer's pile it is a pass: the new holder owes that owner),
 //       return (books back), pay (from pays to for sold books), add (to's own books), out (books from pile src leave: distributed, gifted, lost)
 let entries = []; // all entries, oldest first (a sold pay is loaded as its out plus the pay)
+// Google photo of the signed-in user, from the sign-in (as in Book Distribution: else the initial, also when Google refuses it).
+let photo = null;
+const acct = () => `<button class="round" data-act="who" aria-label="Account">${myFace()}</button>`;
+const myFace = () => photo ? `<img src="${photo}" alt="" referrerpolicy="no-referrer" data-i="${PEOPLE[me][0]}" onerror="this.replaceWith(this.dataset.i)">` : PEOPLE[me][0];
 let me = null, tab = "me", person = null, ptab = "between";
 let picking = false, closePick = null; // a book picker screen is open
 
 const $ = s => document.querySelector(s);
 const rs = n => "₹" + n.toLocaleString("en-IN");
-const day = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const day = d => { const t = new Date(d).toLocaleDateString("en-CA"); return t == today() ? "Today" : new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }); };
 const today = () => new Date().toLocaleDateString("en-CA"); // local date, YYYY-MM-DD
 const B = id => BOOKS.find(b => b.id == id);
 const SHORT = b => b.short_name || b.name;
 // One cover per title, shared by every language: covers/<book name as a slug>.webp; none: a grey slot.
 const coverOf = b => `covers/${b.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.webp`;
-const cover = id => `<img class="cover" src="${coverOf(B(id))}" alt="" loading="lazy" onerror="this.outerHTML='<span class=cover style=background:var(--fill)></span>'">`;
+// A title without a cover gets the grey slot, and is remembered (self.noCover) so it isn't fetched again on every render.
+const GREY = `<span class="cover" style="background:var(--fill)"></span>`;
+const cover = id => self.noCover?.has(coverOf(B(id))) ? GREY : `<img class="cover" src="${coverOf(B(id))}" alt="" loading="lazy"
+  onerror="(self.noCover ||= new Set).add(this.getAttribute('src')); this.outerHTML = '${GREY.replace(/"/g, "&quot;")}'">`;
 const bookName = id => `${SHORT(B(id))} <span class="lang">${B(id).language}</span>`;
 const nz = o => Object.entries(o).filter(([, n]) => n);
 const pos = o => Object.entries(o).filter(([, n]) => n > 0);
@@ -159,7 +172,9 @@ function phrase(e) {
 // Collapsed history for Person and Center pages (the History tab shows it open)
 const hist = list => `<details class="hist"><summary><h2>History · ${list.length}</h2></summary>${historyList(list)}</details>`;
 const historyLine = e => `<div class="info"><div class="name">${day(e.date)} · ${phrase(e)}</div><div class="sub">${books(e.lines)}</div></div>`;
-const historyList = list => `<ul class="list">${list.slice().reverse().map(e => `<li><button class="row" data-entry="${e.id}">${historyLine(e)}</button></li>`).join("")
+const TRASH = `<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>`;
+const historyList = list => `<ul class="list">${list.slice().reverse().map(e => `<li class="row">${historyLine(e)}
+  <button class="round del" data-entry="${e.id}" aria-label="Delete entry">${TRASH}</button></li>`).join("")
   || `<li class="empty">Nothing yet</li>`}</ul>`;
 
 // Who-owes-whom map: everyone on a circle, an arrow from each person to whoever they owe.
@@ -183,7 +198,9 @@ function owesMap() {
       <text x="${lx}" y="${ly}" dy="4">${kRs(v)}</text></g>`;
   }).join("");
   const nodes = ids.map(i => [PEOPLE[i], i]).map(([n, i]) => `<g class="node${i == me ? " me" : ""}" ${i == me ? "" : `data-person="${i}" role="button"`} aria-label="${n}">
-    <circle cx="${at[i][0]}" cy="${at[i][1]}" r="${r}"/><text x="${at[i][0]}" y="${at[i][1]}" dy="5">${n[0]}</text>
+    <circle cx="${at[i][0]}" cy="${at[i][1]}" r="${r}"/>${i == TEMPLE
+      ? `<image href="temple.png" x="${at[i][0] - r}" y="${at[i][1] - r}" width="${2 * r}" height="${2 * r}" clip-path="circle(50%)"/>`
+      : `<text x="${at[i][0]}" y="${at[i][1]}" dy="5">${n[0]}</text>`}
     <text class="nm" x="${at[i][0]}" y="${at[i][1] + r + 14}">${n}</text></g>`).join("");
   return `<svg class="omap" viewBox="0 0 ${W} ${H}" role="img" aria-label="Who pays whom">
     <defs>${["", "m"].map(k => `<marker id="ah${k}" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z"/></marker>`).join("")}</defs>
@@ -207,7 +224,7 @@ function stockHtml(h) {
   const mine = Object.entries(S().hold[h] || {}).filter(([, o]) => nz(o).length).sort(pileOrder(h));
   const cash = PEOPLE.map((_, p) => p).filter(p => p != h).map(p => [p, soldOf(h, p)]).filter(([, o]) => count(o));
   const shelves = [...SHELVES].map(s => [s, pile(s, h)]).filter(([, o]) => count(o));
-  const row = (p, o) => `<span class="avatar">${PEOPLE[p][0]}</span><div class="info"><div class="name">For ${p == me ? "you" : PEOPLE[p]}</div><div class="sub">${books(o)}</div></div><div class="end"><strong class="num">${rs(value(o))}</strong></div>`;
+  const row = (p, o) => `<span class="avatar">${face(p)}</span><div class="info"><div class="name">For ${p == me ? "you" : PEOPLE[p]}</div><div class="sub">${books(o)}</div></div><div class="end"><strong class="num">${rs(value(o))}</strong></div>`;
   return `<p class="owe">Books in hand · ${mine.reduce((t, [, o]) => t + count(o), 0)}</p>
     ${mine.map(([src, o]) => `<h2>${pileName(h, +src)} · ${nb(count(o))}</h2>${bookList(o)}`).join("") || `<p class="empty">None</p>`}
     ${shelves.map(([s, o]) => `<p class="owe">At ${PEOPLE[s]} · ${count(o)}</p>${bookList(o)}`).join("")}
@@ -221,7 +238,7 @@ const VIEWS = {
     const iOwe = people().reduce((t, p) => t + value(owedBy(p, me)), 0);
     const owed = people().reduce((t, p) => t + value(owedBy(me, p)), 0);
     return {
-      html: `<div class="top"><h1>My stock</h1><button class="round" data-act="who" aria-label="Account">${PEOPLE[me][0]}</button></div>
+      html: `<div class="top"><h1>My stock</h1>${acct()}</div>
         ${installHint()}
         <div class="two"><button class="tile" data-tab="people"><span class="muted">Need to pay</span><strong class="num due">${rs(iOwe)}</strong></button>
         <button class="tile" data-tab="people"><span class="muted">Need to get</span><strong class="num">${rs(owed)}</strong></button></div>
@@ -230,9 +247,9 @@ const VIEWS = {
     };
   },
   people() {
-    return { html: `<div class="top"><h1>People</h1><button class="round add" data-act="addp" aria-label="Add person or shelf"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+    return { html: `<div class="top"><h1>People</h1><button class="round add" data-act="addp" aria-label="Add person or shelf"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>${acct()}</div>
       ${owesMap()}<ul class="list">${[...people(), ...others().filter(isShelf)].map(p => `<li><button class="row" data-person="${p}">
-      <span class="avatar${isShelf(p) ? " sq" : ""}">${PEOPLE[p][0]}</span><div class="info"><div class="name">${PEOPLE[p]}${TAG(p)}</div><div class="sub">${owes(p)}</div></div></button></li>`).join("")}</ul>` };
+      <span class="avatar${isShelf(p) ? " sq" : ""}">${face(p)}</span><div class="info"><div class="name">${PEOPLE[p]}${TAG(p)}</div><div class="sub">${owes(p)}</div></div></button></li>`).join("")}</ul>` };
   },
   person() {
     const P = PEOPLE[person], mine = owedBy(person, me), theirs = owedBy(me, person), temple = person == TEMPLE;
@@ -266,7 +283,7 @@ const VIEWS = {
     };
   },
   history() {
-    return { html: `<div class="top"><h1>History</h1></div>${historyList(entries.filter(e => e.from == me || e.to == me || ((e.kind == "lend" || e.kind == "out") && e.src == me)))}` };
+    return { html: `<div class="top"><h1>History</h1>${acct()}</div>${historyList(entries.filter(e => e.from == me || e.to == me || ((e.kind == "lend" || e.kind == "out") && e.src == me)))}` };
   },
 };
 
@@ -289,6 +306,7 @@ const ACTS = {
   out: () => ["Sell books", piles(me), { kind: "out", from: me }, "Books that are sold to public or lost."],
 };
 
+let lastTi = -1;
 function render() {
   const v = VIEWS[isShelf(person) ? "center" : person != null ? "person" : tab]();
   $("#view").innerHTML = v.html;
@@ -297,23 +315,54 @@ function render() {
   const i = ["me", "people", "history"].indexOf(tab);
   document.querySelectorAll(".tabs button").forEach((b, j) => j == i ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   $(".tabs").style.setProperty("--i", i);
-  scrollTo(0, 0);
+  if (lastTi >= 0 && lastTi != i && !still.matches) // the tab indicator slides from the last tab to this one
+    $(".ind").animate([{ transform: `translateX(${(lastTi - i) * 100}%)` }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.2, .8, .2, 1)" });
+  lastTi = i;
+  syncBack();
 }
+// A new screen, as in Book Distribution: deeper slides in from the right, back slides out, tabs fade (where the browser has
+// View Transitions), and it starts at the top. Redraws of the same screen (after a save) keep the scroll.
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+function go(dir, change) {
+  const show = () => { change(); scrollTo(0, 0); };
+  if (!document.startViewTransition || still.matches) return show();
+  document.documentElement.dataset.nav = dir;
+  document.startViewTransition(show);
+}
+// Phone back (Android swipe or button, iPhone edge swipe): closes a popup, else does what the screen's back arrow does,
+// else returns to My stock. One history entry stands for "somewhere to go back to"; on My stock there is none, so back leaves the app.
+const backAct = () => $(".modal") ? () => unmodal($(".modal")) : picking ? closePick
+  : person != null ? () => go("back", () => { person = null; render(); }) : me != null && tab != "me" ? () => go("fade", () => { tab = "me"; person = null; render(); }) : null;
+let guard = false, skip = false;
+function syncBack() {
+  if (backAct() && !guard) { history.pushState(null, ""); guard = true; }
+  else if (!backAct() && guard) { guard = false; skip = true; history.back(); } // drop it, or back would do nothing once
+}
+addEventListener("popstate", () => {
+  if (skip) { skip = false; return; }
+  guard = false;
+  if (!busy) backAct()?.(); // mid-save: stay put
+  syncBack();
+});
 
 function toast(t) {
   const el = $(".toast");
-  el.textContent = t; el.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 1800);
+  el.textContent = t; el.hidden = false; el.classList.remove("out");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => { el.classList.add("out"); toast.t = setTimeout(() => el.hidden = true, 200); }, 2000);
 }
 
+// A popup (as in Book Distribution: closes with its own buttons or the phone's back, not a tap outside).
 function modal(html) {
   const m = document.createElement("div");
   m.className = "modal std";
-  m.innerHTML = `<div class="card">${html}</div>`;
-  m.onclick = e => { if (e.target == m || e.target.closest("[data-x]")) m.remove(); };
+  m.innerHTML = `<div class="card" role="alertdialog" aria-label="${html.match(/<h3>(.*?)<\/h3>/)?.[1] || ""}">${html}</div>`;
+  m.onclick = e => { if (e.target.closest("[data-x]")) unmodal(m); };
   document.body.append(m);
+  syncBack();
   return m;
 }
+const unmodal = m => { m.remove(); syncBack(); };
 
 // Book picker, as in the Book Distribution app: language tags (ENG, KIDS, TAM, HIN, KAN, TEL, then A to Z), search,
 // common books first, rare ones folded under "More books" (whole catalogue only; a pile lists all its books).
@@ -336,7 +385,7 @@ function picker(act) {
   let opt = opts[0], q = qs[0], lang = null, find = "", more = false, seen = {};
   // A full screen over the current one: back arrow (or the phone's back) leaves it, asking first if books are picked.
   const m = $(".app");
-  picking = true; history.pushState({ pick: 1 }, "");
+  picking = true;
   $("#view").innerHTML = `<div class="top"><button class="round" data-x aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>${title}</h1></div>
     ${note ? `<p class="muted note">${note}</p>` : ""}
     <div class="pickhead">${opts.length > 1 ? `<div class="seg" role="group">${opts.map((o, i) => `<button data-o="${i}" aria-pressed="${!i}">${o.label}</button>`).join("")}</div>` : ""}
@@ -346,17 +395,15 @@ function picker(act) {
   $("#bar").hidden = false;
   $("#bar").innerHTML = `<div class="total num"><strong id="pv">0 books</strong><span class="muted" id="pva"></span></div><button class="btn" data-ok disabled>Save</button>`;
   $(".tabs").style.display = "none";
-  scrollTo(0, 0);
-  const close = () => { picking = false; closePick = null; $(".tabs").style.display = ""; render(); };
+  const close = () => go("back", () => { picking = false; closePick = null; $(".tabs").style.display = ""; render(); });
   const leave = () => { // back arrow or phone back
-    if (busy) return history.pushState({ pick: 1 }, ""); // saving: stay until it finishes
+    if (busy) return; // saving: stay until it finishes
     if (!qs.some(count)) return close();
     const d = modal(`<h3>Discard changes?</h3><div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn danger" data-go>Discard</button></div>`);
-    d.querySelector("[data-go]").onclick = () => { d.remove(); close(); history.back(); };
-    history.pushState({ pick: 1 }, ""); // still on the picker until Discard
+    d.querySelector("[data-go]").onclick = () => { d.remove(); close(); };
   };
   closePick = leave;
-  m.querySelector("#view [data-x]").onclick = () => history.back();
+  m.querySelector("#view [data-x]").onclick = leave;
   const all = () => pos(opt ? opt.limits : {}).map(([id]) => B(id));
   const sum = () => {
     m.querySelector("#pv").textContent = nb(count(q));
@@ -367,21 +414,25 @@ function picker(act) {
     const n = q[b.id] || 0, max = opt.limits[b.id];
     return `<li class="row${n ? " on" : ""}" data-id="${b.id}">${cover(b.id)}
       <div class="info"><div class="name">${bookName(b.id)}</div><div class="sub num">${max < Infinity ? `of ${max} · ` : ""}${rs(b.price)}</div></div>
-      <div class="step"><button data-d="-1"${n ? "" : " disabled"} aria-label="Less">−</button><input class="hrs num" type="text" inputmode="numeric" value="${n}" aria-label="Count"><button class="plus" data-d="1"${n >= max ? " disabled" : ""} aria-label="More">+</button></div></li>`;
+      <div class="step"><button data-d="-1"${n ? "" : " disabled"} aria-label="One less ${b.name}">−</button><input class="hrs num" type="text" inputmode="numeric" value="${n}" aria-label="Count of ${b.name}"><button class="plus" data-d="1"${n >= max ? " disabled" : ""} aria-label="One more ${b.name}">+</button></div></li>`;
   };
   const chips = () => {
     // Every language, the same on every screen: ones with books here first, the rest greyed out after them.
     const books = all(), has = new Set(books.map(tagOf));
     const tags = [...new Set(BOOKS.map(tagOf))].sort((a, b) => has.has(b) - has.has(a) || rank(a) - rank(b) || a.localeCompare(b));
     if (!has.has(lang)) lang = tags.find(t => has.has(t)) || null;
-    const el = m.querySelector(".chips");
+    const el = m.querySelector(".chips"), was = [el.firstChild.offsetLeft, el.firstChild.offsetWidth, el.firstChild.style.width];
     m.querySelector(".field").style.display = books.length <= 8 ? "none" : "";
     el.innerHTML = `<i class="cind" aria-hidden="true"></i>` + tags.map(t => {
       const n = count(Object.fromEntries(pos(q).filter(([id]) => tagOf(B(id)) == t)));
       return `<button class="chip" data-lang="${t}" aria-pressed="${t == lang}"${has.has(t) ? "" : " disabled"}>${t}${n ? `<b>${n}</b>` : ""}</button>`;
     }).join("");
     const on = el.querySelector('[aria-pressed="true"]');
-    if (on) el.firstChild.style.cssText = `left:${on.offsetLeft}px;width:${on.offsetWidth}px`;
+    if (!on) return;
+    el.firstChild.style.cssText = `left:${on.offsetLeft}px;width:${on.offsetWidth}px`;
+    if (was[2] && was[0] != on.offsetLeft && !still.matches) // the pill slides from the last choice to this one
+      el.firstChild.animate([{ transform: `translateX(${was[0] - on.offsetLeft}px)`, width: `${was[1]}px` }, { transform: "none", width: `${on.offsetWidth}px` }],
+        { duration: 280, easing: "cubic-bezier(.2, .8, .2, 1)" });
   };
   const list = () => {
     const whole = Object.values(opt?.limits || {}).includes(Infinity);
@@ -447,7 +498,7 @@ function picker(act) {
     ev.target.disabled = true;
     const ok = await save(sb.rpc("save_entry", { p_kind: e.kind, p_from: e.from ?? null, p_to: e.to ?? null, p_src: e.src ?? null,
       p_sold: !!e.sell, p_lines: pos(e.lines).map(([id, n]) => ({ book_id: +id, qty: n })) }), // sell: sold and paid in one entry
-      () => { close(); history.back(); return `${phrase(e)}: ${books(e.lines)}`; });
+      () => { close(); return `${phrase(e)}: ${books(e.lines)}`; }, ev.target);
     if (!ok) ev.target.disabled = false;
   };
 }
@@ -455,10 +506,10 @@ function picker(act) {
 document.addEventListener("click", e => {
   const t = e.target.closest("[data-tab],[data-person],[data-back],[data-act],[data-ptab],[data-entry]");
   if (!t || t.closest(".modal") || picking) return;
-  if (t.dataset.tab) { tab = t.dataset.tab; person = null; }
-  else if (t.dataset.person) { person = +t.dataset.person; ptab = between(person) ? "between" : "stock"; }
+  if (t.dataset.tab) return go("fade", () => { tab = t.dataset.tab; person = null; render(); });
+  else if (t.dataset.person) return go("fwd", () => { person = +t.dataset.person; ptab = between(person) ? "between" : "stock"; render(); });
   else if (t.dataset.ptab) ptab = t.dataset.ptab;
-  else if (t.hasAttribute("data-back")) person = null;
+  else if (t.hasAttribute("data-back")) return go("back", () => { person = null; render(); });
   else if (t.dataset.entry) { // delete an entry (to fix a mistake: delete it, then enter it again)
     const id = +t.dataset.entry, rows = entries.filter(x => x.id == id); // a Pay cash entry shows as its sale and its payment
     if (below(entries.filter(x => x.id != id)) > below(entries)) return modal(`<h3>Can't delete</h3>
@@ -466,10 +517,10 @@ document.addEventListener("click", e => {
     const d = modal(`<h3>Delete entry?</h3><ul class="list">${rows.map(x => `<li class="row">${historyLine(x)}</li>`).join("")}</ul>
       <div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn danger" data-go>Delete</button></div>`);
     const go = d.querySelector("[data-go]");
-    go.onclick = async () => { go.disabled = true; if (!await save(sb.rpc("delete_entry", { p_entry: id }), () => { d.remove(); return "Deleted"; })) go.disabled = false; };
+    go.onclick = async () => { go.disabled = true; if (!await save(sb.rpc("delete_entry", { p_entry: id }), () => { unmodal(d); return "Deleted"; }, go)) go.disabled = false; };
     return;
   } else if (t.dataset.act == "who") {
-    modal(`<h3>${PEOPLE[me]}</h3><div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn danger" data-signout>Sign out</button></div>`);
+    modal(`<h3>${PEOPLE[me]}</h3><div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn soft" data-signout>Sign out</button></div>`);
     return;
   } else if (t.dataset.act == "addp") {
     const m = modal(`<h3>Add</h3><div class="seg" role="group"><button data-k="guest" aria-pressed="true">Person</button><button data-k="shelf" aria-pressed="false">Shelf</button></div>
@@ -484,15 +535,14 @@ document.addEventListener("click", e => {
       k = b.dataset.k; m.querySelectorAll("[data-k]").forEach(x => x.setAttribute("aria-pressed", x == b)); inp.placeholder = k == "shelf" ? "Shelf name" : "Name"; inp.focus(); };
     go.onclick = async () => {
       const n = name(); go.disabled = true;
-      if (!await save(sb.rpc("add_person", { p_name: n, p_kind: k == "shelf" ? "shelf" : "person" }), () => { m.remove(); return `Added ${n}`; }))
+      if (!await save(sb.rpc("add_person", { p_name: n, p_kind: k == "shelf" ? "shelf" : "person" }), () => { unmodal(m); return `Added ${n}`; }, go))
         go.disabled = false;
     };
     inp.focus();
     return;
-  } else return picker(t.dataset.act);
+  } else return go("fwd", () => { picker(t.dataset.act); syncBack(); });
   render();
 });
-addEventListener("popstate", () => closePick?.());
 
 // ---------- Supabase ----------
 const GOOGLE = '<svg class="g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z"/><path fill="#4285F4" d="M46.980 24.550c0-1.570-.150-3.090-.380-4.550H24v9.020h12.940c-.580 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#FBBC05" d="M10.530 28.590c-.480-1.450-.760-2.990-.760-4.590s.270-3.140.760-4.590l-7.980-6.190C.920 16.460 0 20.120 0 24c0 3.880.920 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg>'; // Google's own "G" logo, as its sign-in button guidelines ask
@@ -531,15 +581,18 @@ const errMsg = e => !navigator.onLine || /fetch|network/i.test(e?.message || "")
 // Runs one save (one at a time). Once it is saved, done() closes the screen and gives the message; then reloads.
 // A failed reload never reopens the save, so a second tap can't record it twice.
 let busy = false;
-async function save(call, done) {
+// The tapped button says "Saving…" when it takes a moment (as in Book Distribution).
+async function save(call, done, btn) {
   if (busy) return false;
-  busy = true; toast("Saving…"); clearTimeout(toast.t); // stays up until the save ends
+  busy = true;
+  const label = btn.textContent, slow = setTimeout(() => btn.textContent = "Saving…", 300);
   try {
     const { error } = await call;
     if (error) throw error;
-  } catch (err) { console.error(err); busy = false; toast(errMsg(err)); return false; }
+  } catch (err) { console.error(err); busy = false; clearTimeout(slow); btn.textContent = label; toast(errMsg(err)); return false; }
+  clearTimeout(slow);
   let msg = done();
-  try { await load(); render(); } catch (err) { console.error(err); msg = "Saved. Could not refresh: reload the page"; }
+  try { await load(); picking || render(); } catch (err) { console.error(err); msg = "Saved. Could not refresh: reload the page"; }
   busy = false; toast(msg);
   return true;
 }
@@ -576,8 +629,11 @@ async function boot() {
   if (!session) return signin();
   const { data, error } = await sb.rpc("my_person");
   if (error) throw error;
-  if (!data[0]) return screen(`<h1>No access</h1><p class="muted">Only Pannaga and Rajavel can use this app for now.</p><button class="link" data-signout>Sign out</button>`);
+  if (!data[0]) return screen(`<h1>No access</h1><p class="muted" style="text-align:center;margin:0">Only Pannaga and Rajavel can use this app for now.</p>
+    <div class="form"><button class="btn" onclick="location.reload()">Refresh</button><button class="link" data-signout>Sign out</button></div>`);
   me = data[0].id;
+  const pic = session.user.user_metadata?.avatar_url;
+  if (/^https:\/\/lh3\.googleusercontent\.com\/[^"<>]*$/.test(pic || "")) photo = pic; // only a Google photo address
   await load();
   $(".tabs").style.display = "";
   render();
