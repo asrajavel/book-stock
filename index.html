@@ -146,7 +146,7 @@ function loanPlaces(holder, lender) {
 const bookRow = (id, n, note = "") => `<li class="row">${cover(id)}
   <div class="info"><div class="name">${bookName(id)}</div><div class="sub num">${n < 0 ? `<span class="due">Missing an entry</span>` : note + rs(n * B(id).price)}</div></div>
   <div class="end"><strong class="num${n < 0 ? " due" : ""}">${n}</strong></div></li>`;
-const bookList = (o, noteFn = () => "") => `<ul class="list">${nz(o).map(([id, n]) => bookRow(id, n, noteFn(id, n))).join("") || `<li class="empty">None</li>`}</ul>`;
+const bookList = (o, noteFn = () => "") => `<ul class="list">${nz(o).sort(([a], [b]) => bookOrder(B(a), B(b))).map(([id, n]) => bookRow(id, n, noteFn(id, n))).join("") || `<li class="empty">None</li>`}</ul>`;
 
 function phrase(e) {
   const P = i => PEOPLE[i];
@@ -429,6 +429,8 @@ const unmodal = m => { m.remove(); syncBack(); };
 // common books first, rare ones folded under "More books" (whole catalogue only; a pile lists all its books).
 const LANG_ORDER = ["ENG", "KIDS", "TAM", "HIN", "KAN", "TEL"];
 const MAIN = ["BG", "Krsna", "SSR", "JOSD", "SB 1", "RV", "IQ EQ SQ", "BBD", "PQPA", "SC"];
+// Every book list: common ones in MAIN order, then rare ones A to Z.
+const bookOrder = (a, b) => (a.kind == "rare") - (b.kind == "rare") || (a.kind == "rare" ? SHORT(a).localeCompare(SHORT(b)) : MAIN.indexOf(a.short_name) - MAIN.indexOf(b.short_name));
 const tagOf = b => b.kind == "kids" ? "KIDS" : b.language;
 const rank = t => (LANG_ORDER.indexOf(t) + 1) || 99;
 // Every language, the same on every screen: ones with books here (has) first, the rest greyed out after them.
@@ -510,8 +512,8 @@ function picker(act) {
   const list = () => {
     const whole = Object.values(opt?.limits || {}).includes(Infinity);
     const here = all().filter(b => tagOf(b) == lang && (matches(b.name, find) || matches(b.short_name || "", find)));
-    const at = b => MAIN.indexOf(b.short_name);
-    const main = here.filter(b => b.kind != "rare").sort((a, b) => at(a) - at(b)), rare = here.filter(b => b.kind == "rare").sort((a, b) => SHORT(a).localeCompare(SHORT(b)));
+    here.sort(bookOrder);
+    const main = here.filter(b => b.kind != "rare"), rare = here.filter(b => b.kind == "rare");
     const ul = bs => bs.length ? `<ul class="list pick">${bs.map(row).join("")}</ul>` : "";
     let html;
     if (!here.length) html = `<ul class="list pick"><li class="empty">${opt ? "No book found" : "No books"}</li></ul>`;
