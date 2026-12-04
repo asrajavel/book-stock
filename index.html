@@ -155,8 +155,9 @@ function phrase(e) {
 }
 // Collapsed history for Person and Center pages (the History tab shows it open)
 const hist = list => `<details class="hist"><summary><h2>History · ${list.length}</h2></summary>${historyList(list)}</details>`;
-const historyList = list => `<ul class="list">${list.slice().reverse().map(e => `<li class="row"><div class="info">
-  <div class="name">${day(e.date)} · ${phrase(e)}</div><div class="sub">${books(e.lines)}</div></div></li>`).join("") || `<li class="empty">Nothing yet</li>`}</ul>`;
+const historyLine = e => `<div class="info"><div class="name">${day(e.date)} · ${phrase(e)}</div><div class="sub">${books(e.lines)}</div></div>`;
+const historyList = list => `<ul class="list">${list.slice().reverse().map(e => `<li><button class="row" data-entry="${e.id}">${historyLine(e)}</button></li>`).join("")
+  || `<li class="empty">Nothing yet</li>`}</ul>`;
 
 // Who-owes-whom map: everyone on a circle, an arrow from each person to whoever they owe.
 const kRs = n => n >= 1000 ? `₹${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : rs(n);
@@ -363,7 +364,7 @@ function picker(act) {
     const n = q[b.id] || 0, max = opt.limits[b.id];
     return `<li class="row${n ? " on" : ""}" data-id="${b.id}">${cover(b.id)}
       <div class="info"><div class="name">${bookName(b.id)}</div><div class="sub num">${max < Infinity ? `of ${max} · ` : ""}${rs(b.price)}</div></div>
-      <div class="step"><button data-d="-1"${n ? "" : " disabled"} aria-label="Less">−</button><output>${n}</output><button class="plus" data-d="1"${n >= max ? " disabled" : ""} aria-label="More">+</button></div></li>`;
+      <div class="step"><button data-d="-1"${n ? "" : " disabled"} aria-label="Less">−</button><input class="hrs num" type="text" inputmode="numeric" value="${n}" aria-label="Count"><button class="plus" data-d="1"${n >= max ? " disabled" : ""} aria-label="More">+</button></div></li>`;
   };
   const chips = () => {
     // Every language, the same on every screen: ones with books here first, the rest greyed out after them.
@@ -413,14 +414,29 @@ function picker(act) {
   m.querySelector("#pick-list").onclick = e => {
     if (e.target.closest("[data-more]")) { more = !more; seen = {}; return list(); }
     const b = e.target.closest("[data-d]"); if (!b) return;
-    const r = b.closest("[data-id]"), id = r.dataset.id, max = opt.limits[id];
-    q[id] = Math.max(0, Math.min(max, (q[id] || 0) + +b.dataset.d));
+    const r = b.closest("[data-id]");
+    setCount(r, (q[r.dataset.id] || 0) + +b.dataset.d);
+    r.outerHTML = row(B(r.dataset.id));
+  };
+  // Typed count: digits only, at most the pile's count; empty is 0 (shown once the box loses focus).
+  m.querySelector("#pick-list").oninput = e => {
+    const r = e.target.closest("[data-id]"); if (!r || !e.target.matches(".hrs")) return;
+    const n = setCount(r, +e.target.value.replace(/\D/g, "") || 0);
+    if (e.target.value !== "" && +e.target.value !== n) e.target.value = n;
+    r.querySelector('[data-d="-1"]').disabled = !n; r.querySelector(".plus").disabled = n >= opt.limits[r.dataset.id];
+    r.classList.toggle("on", !!n);
+  };
+  m.querySelector("#pick-list").addEventListener("focusout", e => { const r = e.target.closest("[data-id]"); if (r && e.target.matches(".hrs")) e.target.value = q[r.dataset.id] || 0; });
+  m.querySelector("#pick-list").addEventListener("focusin", e => { if (e.target.matches(".hrs")) e.target.select(); });
+  const setCount = (r, n) => {
+    const id = r.dataset.id;
+    q[id] = Math.max(0, Math.min(opt.limits[id], n));
     if (!q[id]) delete q[id];
-    r.outerHTML = row(B(id));
     const mb = m.querySelector("[data-more]");
-    if (mb) { const n = count(Object.fromEntries(pos(q).filter(([k]) => B(k).kind == "rare" && tagOf(B(k)) == lang)));
-      mb.textContent = (more ? "Fewer books" : "More books") + (n ? ` · ${n}` : ""); }
+    if (mb) { const k = count(Object.fromEntries(pos(q).filter(([x]) => B(x).kind == "rare" && tagOf(B(x)) == lang)));
+      mb.textContent = (more ? "Fewer books" : "More books") + (k ? ` · ${k}` : ""); }
     chips(); sum();
+    return q[id] || 0;
   };
   m.querySelector("[data-ok]").onclick = async ev => {
     const e = { ...entry, ...(opt.src != null && { src: opt.src }), date: today(), lines: Object.fromEntries(pos(q)) };
@@ -434,13 +450,20 @@ function picker(act) {
 }
 
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-tab],[data-person],[data-back],[data-act],[data-ptab]");
+  const t = e.target.closest("[data-tab],[data-person],[data-back],[data-act],[data-ptab],[data-entry]");
   if (!t || t.closest(".modal") || picking) return;
   if (t.dataset.tab) { tab = t.dataset.tab; person = null; }
   else if (t.dataset.person) { person = +t.dataset.person; ptab = between(person) ? "between" : "stock"; }
   else if (t.dataset.ptab) ptab = t.dataset.ptab;
   else if (t.hasAttribute("data-back")) person = null;
-  else if (t.dataset.act == "who") {
+  else if (t.dataset.entry) { // delete an entry (to fix a mistake: delete it, then enter it again)
+    const id = +t.dataset.entry, rows = entries.filter(x => x.id == id); // a Pay cash entry shows as its sale and its payment
+    const d = modal(`<h3>Delete entry?</h3><ul class="list">${rows.map(x => `<li class="row">${historyLine(x)}</li>`).join("")}</ul>
+      <div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn danger" data-go>Delete</button></div>`);
+    const go = d.querySelector("[data-go]");
+    go.onclick = async () => { go.disabled = true; if (!await save(sb.rpc("delete_entry", { p_entry: id }), () => { d.remove(); return "Deleted"; })) go.disabled = false; };
+    return;
+  } else if (t.dataset.act == "who") {
     modal(`<h3>${PEOPLE[me]}</h3><div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn danger" data-signout>Sign out</button></div>`);
     return;
   } else if (t.dataset.act == "addp") {

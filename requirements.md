@@ -88,10 +88,11 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
 - **Pickers** (Buy, Give, Take, Sell, Return, Pay…) are full screens: back arrow top left (asks "Discard changes?"
   once books are picked; the phone's back too), total and Save in the bottom bar. Give, Take and Sell books start with a Whose books switch (Own / Temple's / …); each pile keeps its own counts.
   Books are picked as in Book Distribution: language tags (ENG, KIDS, TAM, HIN, KAN, TEL, then A to Z), search by name or initials,
-  common books first. The whole catalogue (Buy, Take from Temple) folds rare books under "More books"; a pile lists all its books.
+  common books first; the count is typed or set with − and +, up to what the pile holds. The whole catalogue (Buy, Take from Temple) folds rare books under "More books"; a pile lists all its books.
   Every screen shows all language tags: those with books there first, the rest greyed out after them; search only when there are more than 8 books.
 - **Chaitanya Center page**: Books here (by owner, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); it is left off the map.
 - **History**: my entries, newest first; a give or distribute from someone else's pile says whose.
+  Tap an entry: "Delete entry?" (a mistake is fixed by deleting it and entering it again; no edit).
 
 ## Books
 
@@ -111,7 +112,7 @@ Done:
 Planned:
 
 - Daily backup and keep-alive job, as in Book Distribution.
-- Edit and delete entries. A return or payment settles the oldest loan first.
+- A return or payment settles the oldest loan first.
 
 ## Open points
 
