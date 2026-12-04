@@ -27,7 +27,7 @@
   </div>
 </div>
 <div class="toast" role="status" hidden></div>
-<script src="books.js?v=1"></script>
+<script src="books.js?v=2"></script>
 <script type="module">
 // Book Stock. Behaviour follows requirements.md; data lives in Supabase (schema.sql), sign-in as in Book Distribution.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm";
@@ -81,18 +81,19 @@ function state() {
   const hold = {}, loans = {};
   const get = (o, ...k) => k.reduce((x, key) => x[key] ??= {}, o);
   const bump = (o, bk, n) => o[bk] = (o[bk] || 0) + n;
+  const keys = (e, byS) => e.sub != null ? [String(e.sub)] : Object.keys(byS); // taking from a shelf names the owner's pile there
   for (const e of entries) for (const [bk, n] of Object.entries(e.lines)) {
     if (e.kind == "add") bump(get(hold, e.to, e.to), bk, n);
     if (e.kind == "out") bump(get(hold, e.from, e.src), bk, -n);
     if (e.kind == "lend" && e.src != e.from && e.src != TEMPLE) { // pass on someone else's books: the debt moves to the new holder
       bump(get(hold, e.from, e.src), bk, -n); bump(get(hold, e.to, e.src), bk, n);
       const byS = get(loans, e.src, e.from); let left = n;
-      for (const s of Object.keys(byS)) { const k = Math.min(left, byS[s][bk] || 0); if (!k) continue; byS[s][bk] -= k; left -= k; bump(get(loans, e.src, e.to, s), bk, k); }
+      for (const s of keys(e, byS)) { const k = Math.min(left, byS[s]?.[bk] || 0); if (!k) continue; byS[s][bk] -= k; left -= k; bump(get(loans, e.src, e.to, s), bk, k); }
     } else if (e.kind == "lend") { bump(get(hold, e.from, e.src), bk, -n); bump(get(hold, e.to, e.from), bk, n); bump(get(loans, e.from, e.to, e.src), bk, n); }
     if (e.kind == "return" || e.kind == "pay") {
       const byS = get(loans, e.to, e.from); let left = n;
-      for (const s of Object.keys(byS)) { // ponytail: settles the lender's piles in id order; real app could go oldest first
-        const k = Math.min(left, byS[s][bk] || 0); if (!k) continue;
+      for (const s of keys(e, byS)) { // ponytail: settles the lender's piles in id order; real app could go oldest first
+        const k = Math.min(left, byS[s]?.[bk] || 0); if (!k) continue;
         byS[s][bk] -= k; left -= k;
         if (e.kind == "return") bump(get(hold, e.to, s), bk, k);
       }
@@ -220,18 +221,32 @@ function owes(p) {
   return s.join("<br>") || "All clear";
 }
 
-// A holder's stock: piles in hand, books at the Center, cash in hand from sold books still owed to others
-// (own books' money isn't tracked). Shown on My stock and on a person's stock tab.
+// Book screens (Stock, a person's stock, a shelf page): Whose books tabs (when more than one), then place tabs (In hand, a shelf,
+// Sold; none when the books are only in hand), then the language tags, then that place's books.
+// groups: [key, label, places [[key, label, books, note]]]. Tab, place and language carry over between screens.
+let vpile = null, vplace = null;
+function pilesHtml(groups) {
+  if (!groups.length) return `<p class="empty">No books</p>`;
+  const seg = (attr, list, on) => `<div class="seg vtabs" role="group">${list.map(([k, l]) => `<button data-${attr}="${k}" aria-pressed="${k == on}">${l}</button>`).join("")}</div>`;
+  const [key, , places] = groups.find(([k]) => k == vpile) || groups[0];
+  const [pk, , o, note = ""] = places.find(([k]) => k == vplace) || places[0], L = langs([o]);
+  return (groups.length > 1 ? seg("pile", groups, key) : "") + (places.length > 1 || !["hand", "own"].includes(pk) ? seg("place", places, pk) : "")
+    + L.row + note + bookList(L.only(o));
+}
+// An owner's books on a shelf, by the owner's pile they came from: { own or Temple: books }.
+const atShelf = (st, shelf, owner) => (st.loans[owner] || {})[shelf] || {};
+const ownFirst = owner => ([a], [b]) => (a != owner) - (b != owner) || a - b;
+// A holder's stock: one tab per pile (Own, Temple's, Pannaga's…) with its books in hand, at each shelf, and sold
+// (the cash still owed to that pile's person; own books' money isn't tracked).
 function stockHtml(h) {
-  const mine = Object.entries(S().hold[h] || {}).filter(([, o]) => nz(o).length).sort(pileOrder(h));
-  const cash = PEOPLE.map((_, p) => p).filter(p => p != h).map(p => [p, soldOf(h, p)]).filter(([, o]) => count(o));
-  const shelves = [...SHELVES].map(s => [s, pile(s, h)]).filter(([, o]) => count(o));
-  const row = (p, o) => `<span class="avatar">${face(p)}</span><div class="info"><div class="name">For ${p == me ? "you" : PEOPLE[p]}</div><div class="sub">${books(o)}</div></div><div class="end"><strong class="num">${rs(value(o))}</strong></div>`;
-  return `<p class="owe">Books in hand · ${mine.reduce((t, [, o]) => t + count(o), 0)}</p>
-    ${mine.map(([src, o]) => `<h2>${pileName(h, +src)} · ${nb(count(o))}</h2>${bookList(o)}`).join("") || `<p class="empty">None</p>`}
-    ${shelves.map(([s, o]) => `<p class="owe">At ${PEOPLE[s]} · ${count(o)}</p>${bookList(o)}`).join("")}
-    <p class="owe">Cash in hand to pay others · ${rs(cash.reduce((t, [, o]) => t + value(o), 0))}</p>
-    <ul class="list">${cash.map(([p, o]) => h == me ? `<li><button class="row" data-person="${p}">${row(p, o)}</button></li>` : `<li class="row">${row(p, o)}</li>`).join("") || `<li class="empty">None</li>`}</ul>`;
+  const st = S(), hold = st.hold[h] || {};
+  const groups = PEOPLE.map((_, s) => [s]).filter(([s]) => !isShelf(s)).sort(ownFirst(h)).map(([s]) => {
+    const sold = s == h ? {} : soldOf(h, s);
+    return ["p" + s, pileName(h, s), [["hand", "In hand", hold[s] || {}],
+      ...[...SHELVES].map(sh => ["s" + sh, PEOPLE[sh], atShelf(st, sh, h)[s] || {}]),
+      ["sold", "Sold", sold, `<p class="owe">To pay ${who(s)} · ${rs(value(sold))}</p>`]].filter(([, , o]) => nz(o).length)];
+  }).filter(([, , places]) => places.length);
+  return pilesHtml(groups);
 }
 const between = p => count(owedBy(p, me)) || count(owedBy(me, p)); // anything pending between me and p
 
@@ -275,11 +290,13 @@ const VIEWS = {
     };
   },
   center() {
-    const here = Object.entries(S().hold[person] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(me));
+    const st = S(), here = Object.entries(st.hold[person] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(me))
+      .map(([o]) => ["o" + o, o == me ? "Yours" : PEOPLE[o] + "'s", Object.entries(atShelf(st, person, +o)).sort(ownFirst(o))
+        .filter(([, b]) => nz(b).length).map(([s, b]) => [s == TEMPLE ? "temple" : "own", s == TEMPLE ? "Temple's" : "Own", b])])
+      .filter(([, , places]) => places.length);
     return {
       html: `<div class="top"><button class="round" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>${PEOPLE[person]}</h1></div>
-        <p class="owe">Books here · ${here.reduce((t, [, o]) => t + count(o), 0)}</p>
-        ${here.map(([src, o]) => `<h2>${src == me ? "Yours" : PEOPLE[src] + "'s"} · ${count(o)}</h2>${bookList(o)}`).join("") || `<p class="empty">None</p>`}
+        ${pilesHtml(here)}
         ${hist(entries.filter(e => e.from == person || e.to == person))}`,
       bar: `<button class="btn soft wide" data-act="take">Take books</button><button class="btn wide" data-act="give">Put books</button>`,
     };
@@ -291,6 +308,9 @@ const VIEWS = {
 
 // Whose books: one option per pile the holder has books in (the Temple has one endless pile).
 const piles = holder => holder == TEMPLE ? [{ src: TEMPLE, label: "", limits: ALL() }]
+  : isShelf(holder) ? Object.entries(S().hold[holder] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(me)).flatMap(([o]) => // a shelf: each owner's own and Temple's
+    Object.entries(atShelf(S(), holder, +o)).filter(([, b]) => pos(b).length).sort(ownFirst(o)).map(([s, b]) => ({ src: +o, sub: +s, limits: b,
+      label: (o == me ? "Your" : PEOPLE[o] + "'s") + (s == TEMPLE ? " Temple's" : o == me ? " own" : "") })))
   : Object.entries(S().hold[holder] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(holder))
     .map(([src, o]) => ({ src: +src, label: pileName(holder, +src), limits: o }));
 const one = limits => [{ limits }];
@@ -311,7 +331,12 @@ const ACTS = {
 let lastTi = -1;
 function render() {
   const v = VIEWS[isShelf(person) ? "center" : person != null ? "person" : tab]();
+  const was = $(".vchips [aria-pressed=true]")?.offsetLeft;
   $("#view").innerHTML = v.html;
+  const on = $(".vchips [aria-pressed=true]"), ind = $(".vchips .cind");
+  if (on) { ind.style.cssText = `left:${on.offsetLeft}px;width:${on.offsetWidth}px`; on.parentElement.scrollLeft = on.offsetLeft - 60;
+    if (was != null && was != on.offsetLeft && !still.matches) // the pill slides from the last tag, as in the picker
+      ind.animate([{ transform: `translateX(${was - on.offsetLeft}px)` }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.2, .8, .2, 1)" }); }
   $("#bar").hidden = !v.bar;
   $("#bar").innerHTML = v.bar || "";
   const i = ["me", "people", "history"].indexOf(tab);
@@ -372,6 +397,19 @@ const LANG_ORDER = ["ENG", "KIDS", "TAM", "HIN", "KAN", "TEL"];
 const MAIN = ["BG", "Krsna", "SSR", "JOSD", "SB 1", "RV", "IQ EQ SQ", "BBD", "PQPA", "SC"];
 const tagOf = b => b.kind == "kids" ? "KIDS" : b.language;
 const rank = t => (LANG_ORDER.indexOf(t) + 1) || 99;
+// Every language, the same on every screen: ones with books here (has) first, the rest greyed out after them.
+const tagsFor = has => [...new Set(BOOKS.map(tagOf))].sort((a, b) => has.has(b) - has.has(a) || rank(a) - rank(b) || a.localeCompare(b));
+// Book screens (Stock, a person's stock, a shelf): the language tags over piles `objs`, and only(o) keeps the chosen tag's books.
+let vlang = null;
+function langs(objs) {
+  const has = new Set(objs.flatMap(o => nz(o).map(([id]) => tagOf(B(id))))), tags = tagsFor(has);
+  if (!has.has(vlang)) vlang = tags.find(t => has.has(t)) || null;
+  return {
+    row: has.size ? `<div class="chips vchips" role="group" aria-label="Language"><i class="cind" aria-hidden="true"></i>${tags.map(t =>
+      `<button class="chip" data-lang="${t}" aria-pressed="${t == vlang}"${has.has(t) ? "" : " disabled"}>${t}</button>`).join("")}</div>` : "",
+    only: o => Object.fromEntries(Object.entries(o).filter(([id]) => tagOf(B(id)) == vlang)),
+  };
+}
 // Part of the name ("krish"), each typed word starting a name word in order, or the initials ("kb").
 function matches(name, q) {
   const norm = t => t.toLowerCase().replace(/-/g, " ").replace(/\s+/g, " ").trim();
@@ -419,9 +457,7 @@ function picker(act) {
       <div class="step"><button data-d="-1"${n ? "" : " disabled"} aria-label="One less ${b.name}">−</button><input class="hrs num" type="text" inputmode="numeric" value="${n}" aria-label="Count of ${b.name}"><button class="plus" data-d="1"${n >= max ? " disabled" : ""} aria-label="One more ${b.name}">+</button></div></li>`;
   };
   const chips = () => {
-    // Every language, the same on every screen: ones with books here first, the rest greyed out after them.
-    const books = all(), has = new Set(books.map(tagOf));
-    const tags = [...new Set(BOOKS.map(tagOf))].sort((a, b) => has.has(b) - has.has(a) || rank(a) - rank(b) || a.localeCompare(b));
+    const books = all(), has = new Set(books.map(tagOf)), tags = tagsFor(has);
     if (!has.has(lang)) lang = tags.find(t => has.has(t)) || null;
     const el = m.querySelector(".chips"), was = [el.firstChild.offsetLeft, el.firstChild.offsetWidth, el.firstChild.style.width];
     m.querySelector(".field").style.display = books.length <= 8 ? "none" : "";
@@ -495,10 +531,10 @@ function picker(act) {
     return q[id] || 0;
   };
   m.querySelector("[data-ok]").onclick = async ev => {
-    const e = { ...entry, ...(opt.src != null && { src: opt.src }), date: today(), lines: Object.fromEntries(pos(q)) };
+    const e = { ...entry, ...(opt.src != null && { src: opt.src }), ...(opt.sub != null && { sub: opt.sub }), date: today(), lines: Object.fromEntries(pos(q)) };
     if (e.kind == "lend" && e.src == e.to) { e.kind = "return"; delete e.src; } // giving someone their own books back is a return
     ev.target.disabled = true;
-    const ok = await save(sb.rpc("save_entry", { p_kind: e.kind, p_from: e.from ?? null, p_to: e.to ?? null, p_src: e.src ?? null,
+    const ok = await save(sb.rpc("save_entry", { p_kind: e.kind, p_from: e.from ?? null, p_to: e.to ?? null, p_src: e.src ?? null, p_sub: e.sub ?? null,
       p_sold: !!e.sell, p_lines: pos(e.lines).map(([id, n]) => ({ book_id: +id, qty: n })) }), // sell: sold and paid in one entry
       () => { close(); return `${phrase(e)}: ${books(e.lines)}`; }, ev.target);
     if (!ok) ev.target.disabled = false;
@@ -506,11 +542,14 @@ function picker(act) {
 }
 
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-tab],[data-person],[data-back],[data-act],[data-ptab],[data-entry]");
+  const t = e.target.closest("[data-tab],[data-person],[data-back],[data-act],[data-ptab],[data-entry],[data-lang],[data-pile],[data-place]");
   if (!t || t.closest(".modal") || picking) return;
   if (t.dataset.tab) return go("fade", () => { tab = t.dataset.tab; person = null; render(); });
   else if (t.dataset.person) return go("fwd", () => { person = +t.dataset.person; ptab = between(person) ? "between" : "stock"; render(); });
   else if (t.dataset.ptab) ptab = t.dataset.ptab;
+  else if (t.dataset.lang) vlang = t.dataset.lang;
+  else if (t.dataset.pile) vpile = t.dataset.pile;
+  else if (t.dataset.place) vplace = t.dataset.place;
   else if (t.hasAttribute("data-back")) return go("back", () => { person = null; render(); });
   else if (t.dataset.entry) { // delete an entry (to fix a mistake: delete it, then enter it again)
     const id = +t.dataset.entry, rows = entries.filter(x => x.id == id); // a Pay cash entry shows as its sale and its payment
@@ -554,7 +593,7 @@ async function load() {
   const allEntries = async () => { // PostgREST returns at most 1000 rows a request: page until a short page
     const rows = [];
     for (let at = 0; ; at += 1000) {
-      const { data, error } = await sb.from("entries").select("id, kind, from_id, to_id, src_id, sold, at, entry_lines(book_id, qty)")
+      const { data, error } = await sb.from("entries").select("id, kind, from_id, to_id, src_id, sub_id, sold, at, entry_lines(book_id, qty)")
         .order("at").order("id").range(at, at + 999);
       if (error) throw error;
       rows.push(...data);
@@ -571,7 +610,7 @@ async function load() {
     if (r.kind == "person" && !r.is_admin) GUESTS.add(r.id);
   }
   entries = rows.flatMap(r => {
-    const x = { id: r.id, kind: r.kind, from: r.from_id, to: r.to_id, src: r.src_id, date: r.at,
+    const x = { id: r.id, kind: r.kind, from: r.from_id, to: r.to_id, src: r.src_id, sub: r.sub_id, date: r.at,
       lines: Object.fromEntries(r.entry_lines.map(l => [l.book_id, l.qty])) };
     return r.sold ? [{ ...x, kind: "out", src: r.to_id, to: null }, x] : [x]; // sold, then paid
   });

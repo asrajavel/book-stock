@@ -1,4 +1,4 @@
--- Book Stock: Supabase schema. Live on project kbpzpwopkfhdbinlyzll (migrations book_stock_schema, book_stock_people_name_plain); books loaded from books.js.
+-- Book Stock: Supabase schema. Live on project kbpzpwopkfhdbinlyzll (migrations book_stock_schema, book_stock_people_name_plain, book_stock_shelf_sub_pile); books loaded from books.js.
 -- First launch: Pannaga and Rajavel sign in. Their people rows are created with their Google emails and is_admin;
 -- my_person() links each to its account on first sign-in. Anyone else is a guest (name only) or a shelf.
 -- Advisors: "security definer function executable by authenticated" is intended (the four rpc functions are the
@@ -53,12 +53,14 @@ create table entries (
   from_id      bigint references people,
   to_id        bigint references people,
   src_id       bigint references people,
+  sub_id       bigint references people,                            -- taking from a shelf: the owner's pile there (owner = own, or the Temple)
   sold         boolean not null default false,
   at           timestamptz not null default now(),                  -- entry date is at::date (no date picker)
   recorded_by  bigint not null references people,
   edited_at    timestamptz,                                         -- last edit, null if never
   check (from_id is distinct from to_id),
   check (sold = false or kind = 'pay'),
+  check (sub_id is null or kind in ('lend', 'return')),
   check (kind <> 'lend' or src_id <> to_id),                          -- giving someone their own books back is a return
   check (case kind
     when 'add'    then from_id is null and to_id is not null and src_id is null
@@ -143,9 +145,10 @@ end $$;
 
 -- New entry when p_entry is null, else replaces that entry (edit). p_lines: [{"book_id": 1, "qty": 2}, ...], qty 0 dropped.
 -- New books take today's price; books already on the entry keep theirs.
+-- p_sub: taking from a shelf, which of the owner's piles there (the owner's own, or the Temple's); null = oldest first.
 -- Limits (pile size, books owed) are checked in the app; a pile below zero after an edit shows "Missing an entry".
 create function public.save_entry(p_kind text, p_from bigint, p_to bigint, p_src bigint, p_sold boolean,
-                                  p_lines jsonb, p_entry bigint default null) returns bigint
+                                  p_lines jsonb, p_entry bigint default null, p_sub bigint default null) returns bigint
 language plpgsql security definer set search_path = '' as $$
 declare
   v_entry bigint := p_entry;
@@ -165,15 +168,18 @@ begin
     when 'pay'    then k_from = 'person' and k_to <> 'shelf'
     when 'out'    then k_from = 'person' and k_src <> 'shelf'
   end, false) then raise exception 'Not a valid entry'; end if;
+  if p_sub is not null and not (k_from = 'shelf' and p_kind in ('lend', 'return')
+    and (p_sub = coalesce(p_src, p_to) or (select kind from public.people where id = p_sub) = 'temple'))
+  then raise exception 'Not a valid pile'; end if;
   select coalesce(jsonb_agg(l), '[]') into p_lines
   from jsonb_array_elements(coalesce(p_lines, '[]')) l where (l ->> 'qty')::int > 0;
   if jsonb_array_length(p_lines) = 0 then raise exception 'No books'; end if;
 
   if v_entry is null then
-    insert into public.entries (kind, from_id, to_id, src_id, sold, recorded_by)
-    values (p_kind, p_from, p_to, p_src, p_sold, private.me()) returning id into v_entry;
+    insert into public.entries (kind, from_id, to_id, src_id, sub_id, sold, recorded_by)
+    values (p_kind, p_from, p_to, p_src, p_sub, p_sold, private.me()) returning id into v_entry;
   else
-    update public.entries set kind = p_kind, from_id = p_from, to_id = p_to, src_id = p_src,
+    update public.entries set kind = p_kind, from_id = p_from, to_id = p_to, src_id = p_src, sub_id = p_sub,
       sold = p_sold, edited_at = now()
     where id = v_entry;
     if not found then raise exception 'No such entry'; end if;
@@ -229,7 +235,7 @@ grant select on books, entries, entry_lines, audit_log to authenticated;
 grant usage on schema private to authenticated;
 grant execute on function private.me(), private.is_admin() to authenticated;
 grant execute on function public.my_person(), public.add_person(text, text),
-                          public.save_entry(text, bigint, bigint, bigint, boolean, jsonb, bigint),
+                          public.save_entry(text, bigint, bigint, bigint, boolean, jsonb, bigint, bigint),
                           public.delete_entry(bigint) to authenticated;
 
 -- Starting rows (books are loaded separately from books.js / the Book Distribution backup) ---------

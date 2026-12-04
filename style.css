@@ -364,5 +364,6 @@ body:has(.app.std) { background: var(--bg); }
 .hist > summary::-webkit-details-marker { display: none; }
 .hist > summary h2::after { content: " ▸"; }
 .hist[open] > summary h2::after { content: " ▾"; }
-.ptabs { margin: 0 0 4px; }
+.ptabs, .vtabs { margin: 0 0 4px; }
+.vtabs button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
 .std .chips .chip:disabled { color: var(--muted); opacity: .45; }

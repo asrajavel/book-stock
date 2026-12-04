@@ -76,9 +76,8 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
 ## Screens
 
 - **Stock**: Need to pay ₹, Need to get ₹;
-  **Books in hand** (one list per pile: Own, Temple's, Pannaga's…); **At <shelf>** (my books on each shelf);
-  **Cash in hand to pay others**: money from books sold that is still owed, one row per person (tap opens them).
-  Money from own books isn't tracked. Bar: Sell books, Buy books.
+  then my books as on every book screen (below): per pile, In hand, at each shelf, and Sold (cash still owed to that
+  pile's person). Money from own books isn't tracked. Bar: Sell books, Buy books.
 - **People**: a who-owes-whom map on top (everyone on a circle, arrow from payer to payee with ₹,
   your arrows in blue; tap a person to open them), then each person with "You need to pay ₹ · N books", "You need to get ₹ · N books", or All clear.
 - **Person** (volunteer): two tabs. **Between us**: "Need to pay A · ₹" and "Need to get from A · ₹", each only when not empty,
@@ -90,6 +89,11 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
   Books are picked as in Book Distribution: language tags (ENG, KIDS, TAM, HIN, KAN, TEL, then A to Z), search by name or initials,
   common books first; the count is typed or set with − and +, up to what the pile holds. The whole catalogue (Buy, Take from Temple) folds rare books under "More books"; a pile lists all its books.
   Every screen shows all language tags: those with books there first, the rest greyed out after them; search only when there are more than 8 books.
+- **Book screens** (Stock, a person's stock, a shelf page): Whose books tabs (Own, Temple's, Pannaga's…; on a shelf, one per
+  owner, mine first; none when only one), then place tabs (Stock: In hand, each shelf, Sold with "To pay <person> · ₹";
+  shelf: Own, Temple's), shown even when only one, except when the books are only in hand (or, on a shelf, only Own); then the picker's language
+  tags, then that place's books. No counts in tab names. Tab, place and language carry over between screens.
+- A shelf keeps each owner's books by pile (own or Temple's); Take books from a shelf picks one ("Pannaga's", "Pannaga's Temple's").
 - **Chaitanya Center page**: Books here (by owner, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); it is left off the map.
 - **History**: my entries, newest first; a give or distribute from someone else's pile says whose.
   Each entry has a bin button: "Delete entry?" (a mistake is fixed by deleting it and entering it again; no edit). Not allowed when
