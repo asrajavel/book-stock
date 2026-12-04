@@ -47,9 +47,9 @@ const TAG = p => GUESTS.has(+p) ? ` <span class="tag muted">Guest</span>` : isSh
 //       return (books back), pay (from pays to for sold books), add (to's own books), out (books from pile src leave: distributed, gifted, lost)
 let entries = []; // all entries, oldest first (a sold pay is loaded as its out plus the pay)
 // Google photo of the signed-in user, from the sign-in (as in Book Distribution: else the initial, also when Google refuses it).
-let photo = null;
+let photo = null, signedIn = null, ADMINS = []; // signedIn: who signed in; me: whose view (an admin can switch to the other admin)
 const acct = () => `<button class="round" data-act="who" aria-label="Account">${myFace()}</button>`;
-const myFace = () => photo ? `<img src="${photo}" alt="" referrerpolicy="no-referrer" data-i="${PEOPLE[me][0]}" onerror="this.replaceWith(this.dataset.i)">` : PEOPLE[me][0];
+const myFace = () => photo && me == signedIn ? `<img src="${photo}" alt="" referrerpolicy="no-referrer" data-i="${PEOPLE[me][0]}" onerror="this.replaceWith(this.dataset.i)">` : PEOPLE[me][0];
 let me = null, tab = "me", person = null, ptab = "between";
 let picking = false, closePick = null; // a book picker screen is open
 
@@ -561,7 +561,12 @@ document.addEventListener("click", e => {
     go.onclick = async () => { go.disabled = true; if (!await save(sb.rpc("delete_entry", { p_entry: id }), () => { unmodal(d); return "Deleted"; }, go)) go.disabled = false; };
     return;
   } else if (t.dataset.act == "who") {
-    modal(`<h3>${PEOPLE[me]}</h3><div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn soft" data-signout>Sign out</button></div>`);
+    const others = ADMINS.includes(signedIn) ? ADMINS.filter(a => a != me) : [];
+    const m = modal(`<h3>${PEOPLE[me]}</h3>${others.map(a => `<button class="btn soft" data-as="${a}">Switch to ${PEOPLE[a]}</button>`).join("")}
+      <div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn soft" data-signout>Sign out</button></div>`);
+    m.querySelectorAll("[data-as]").forEach(b => b.onclick = () => {
+      me = +b.dataset.as; localStorage.as = me; tab = "me"; person = null; unmodal(m); render();
+    });
     return;
   } else if (t.dataset.act == "addp") {
     const m = modal(`<h3>Add</h3><div class="seg" role="group"><button data-k="guest" aria-pressed="true">Person</button><button data-k="shelf" aria-pressed="false">Shelf</button></div>
@@ -602,9 +607,10 @@ async function load() {
   };
   const [p, rows] = await Promise.all([sb.from("people").select("id, kind, name, is_admin"), allEntries()]);
   if (p.error) throw p.error;
-  PEOPLE = []; SHELVES = new Set(); GUESTS = new Set();
+  PEOPLE = []; SHELVES = new Set(); GUESTS = new Set(); ADMINS = [];
   for (const r of p.data) {
     PEOPLE[r.id] = r.name;
+    if (r.is_admin) ADMINS.push(r.id);
     if (r.kind == "temple") TEMPLE = r.id;
     if (r.kind == "shelf") SHELVES.add(r.id);
     if (r.kind == "person" && !r.is_admin) GUESTS.add(r.id);
@@ -672,10 +678,11 @@ async function boot() {
   if (error) throw error;
   if (!data[0]) return screen(`<h1>No access</h1><p class="muted" style="text-align:center;margin:0">Only Pannaga and Rajavel can use this app for now.</p>
     <div class="form"><button class="btn" onclick="location.reload()">Refresh</button><button class="link" data-signout>Sign out</button></div>`);
-  me = data[0].id;
+  me = signedIn = data[0].id;
   const pic = session.user.user_metadata?.avatar_url;
   if (/^https:\/\/lh3\.googleusercontent\.com\/[^"<>]*$/.test(pic || "")) photo = pic; // only a Google photo address
   await load();
+  if (data[0].is_admin && ADMINS.includes(+localStorage.as)) me = +localStorage.as; // last view chosen
   $(".tabs").style.display = "";
   render();
 }

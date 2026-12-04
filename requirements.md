@@ -7,7 +7,8 @@ Separate from the Book Distribution app: own repo, own Supabase project, no shar
 ## First launch
 
 - Only Pannaga and Rajavel use it (both admins): each records their own entries, so every entry involves the one recording it.
-  No approval flow, no switching person.
+  No approval flow. Either admin can switch to the other's view from the account menu (remembered on that phone);
+  entries then record as that person.
 - Others are guests: a name only, tagged "Guest", as in Book Distribution. The round + on People adds a Person (guest)
   or a Shelf (works like the Chaitanya Center, listed after people). Names are unique.
 - Sign-in: Google, only Pannaga's and Rajavel's accounts (both admins) can read or write. People rows have an account
