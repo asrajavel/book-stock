@@ -367,16 +367,19 @@ function go(dir, change) {
 // else returns to My stock. One history entry stands for "somewhere to go back to"; on My stock there is none, so back leaves the app.
 const backAct = () => $(".modal") ? () => unmodal($(".modal")) : picking ? closePick
   : person != null ? () => go("back", () => { person = null; render(); }) : me != null && tab != "me" ? () => go("fade", () => { tab = "me"; person = null; render(); }) : null;
-let guard = false, skip = false;
+// After a back the guard entry is still there ahead of us (ahead): step forward onto it instead of adding one. Android Chrome
+// skips entries added without a tap, so re-adding it inside popstate made the next back leave the app.
+let guard = false, skip = 0, ahead = false; // skip: our own forward/back steps still to arrive
 function syncBack() {
-  if (backAct() && !guard) { history.pushState(null, ""); guard = true; }
-  else if (!backAct() && guard) { guard = false; skip = true; history.back(); } // drop it, or back would do nothing once
+  if (backAct() && !guard) { if (ahead) { skip++; history.forward(); } else history.pushState(null, ""); guard = true; ahead = false; }
+  else if (!backAct() && guard) { guard = false; ahead = true; skip++; history.back(); } // drop it, or back would do nothing once
 }
 addEventListener("popstate", () => {
-  if (skip) { skip = false; return; }
-  guard = false;
-  if (!busy) backAct()?.(); // mid-save: stay put
-  syncBack();
+  if (skip) { skip--; return; }
+  guard = false; ahead = true;
+  // The screen's own change re-checks (render, modal, unmodal call syncBack) once it has happened: checking now, before
+  // a sliding screen has changed, stepped forward and then back, and a quick real back got lost between the two.
+  if (busy || !backAct()) syncBack(); else backAct()(); // mid-save: stay put
 });
 
 function toast(t) {
