@@ -36,8 +36,9 @@ const sb = createClient("https://kbpzpwopkfhdbinlyzll.supabase.co", "sb_publisha
 // PEOPLE[id] = name (a sparse array by people id). The Temple and shelves have no login.
 // Shelves (the Center, and any added): hold books for their owners, never owe anything of their own (no selling there yet).
 let PEOPLE = [], TEMPLE = null, SHELVES = new Set(), GUESTS = new Set(); // a guest is a name only (no login)
-// The Temple shows the ISKCON lotus (temple.png); everyone else their initial.
-const face = p => p == TEMPLE ? `<img src="temple.png" alt="">` : PEOPLE[p][0];
+// The Temple shows the ISKCON lotus (temple.png); a shelf or guest its photo pics/<id>.png if there is one; everyone else their initial.
+const face = p => p == TEMPLE ? `<img src="temple.png" alt="">`
+  : isShelf(p) || GUESTS.has(+p) ? `<img src="pics/${p}.png" alt="" data-i="${PEOPLE[p][0]}" onerror="this.replaceWith(this.dataset.i)">` : PEOPLE[p][0];
 const isShelf = p => SHELVES.has(+p);
 const TAG = p => GUESTS.has(+p) ? ` <span class="tag muted">Guest</span>` : isShelf(p) ? ` <span class="tag muted">Shelf</span>` : "";
 // Everyone's books sit in piles by whose they are (src): their own, the Temple's (only for whoever took them from the Temple),
@@ -200,7 +201,8 @@ function owesMap() {
   const nodes = ids.map(i => [PEOPLE[i], i]).map(([n, i]) => `<g class="node${i == me ? " me" : ""}" ${i == me ? "" : `data-person="${i}" role="button"`} aria-label="${n}">
     <circle cx="${at[i][0]}" cy="${at[i][1]}" r="${r}"/>${i == TEMPLE
       ? `<image href="temple.png" x="${at[i][0] - r}" y="${at[i][1] - r}" width="${2 * r}" height="${2 * r}" clip-path="circle(50%)"/>`
-      : `<text x="${at[i][0]}" y="${at[i][1]}" dy="5">${n[0]}</text>`}
+      : `<text x="${at[i][0]}" y="${at[i][1]}" dy="5">${n[0]}</text>` + (GUESTS.has(i) // a guest's photo covers the initial; a missing one draws nothing
+        ? `<image href="pics/${i}.png" x="${at[i][0] - r}" y="${at[i][1] - r}" width="${2 * r}" height="${2 * r}" clip-path="circle(50%)" onerror="this.remove()"/>` : "")}
     <text class="nm" x="${at[i][0]}" y="${at[i][1] + r + 14}">${n}</text></g>`).join("");
   return `<svg class="omap" viewBox="0 0 ${W} ${H}" role="img" aria-label="Who pays whom">
     <defs>${["", "m"].map(k => `<marker id="ah${k}" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z"/></marker>`).join("")}</defs>
