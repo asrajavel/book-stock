@@ -177,7 +177,28 @@ const historyList = list => `<ul class="list">${list.slice().reverse().map(e => 
   || `<li class="empty">Nothing yet</li>`}</ul>`;
 
 // Who-owes-whom map: everyone on a circle, an arrow from each person to whoever they owe.
-const kRs = n => n >= 1000 ? `₹${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : rs(n);
+// Order on the circle with the fewest crossing lines, then the shortest (a shelf next to its owner); the first stays on top.
+// ponytail: tries every order, fine up to 9 on the map; past that keeps the given order.
+function circleOrder(ids, edges) {
+  const n = ids.length;
+  if (n < 4 || n > 9) return ids;
+  let best = ids, bestScore = Infinity;
+  const score = order => {
+    const k = {}; order.forEach((p, i) => k[p] = i);
+    const ch = edges.map(e => [k[e.from], k[e.to]].sort((a, b) => a - b));
+    let s = ch.reduce((t, [a, b]) => t + Math.min(b - a, n - b + a), 0);
+    ch.forEach(([a, b], i) => ch.slice(i + 1).forEach(([c, d]) => {
+      if (a != c && a != d && b != c && b != d && (a < c && c < b) != (a < d && d < b)) s += 100;
+    }));
+    return s;
+  };
+  const go = (order, rest) => {
+    if (!rest.length) { const s = score(order); if (s < bestScore) { best = order; bestScore = s; } return; }
+    rest.forEach((p, i) => go([...order, p], rest.filter((_, j) => j != i)));
+  };
+  go([ids[0]], ids.slice(1));
+  return best;
+}
 function owesMap() {
   const W = 360, H = 310, cx = W / 2, cy = 150, R = 118, r = 22;
   const all = PEOPLE.map((_, i) => i), edges = [], st = S();
@@ -185,7 +206,7 @@ function owesMap() {
   // an owner's books on a shelf: a dashed line with the count, no arrowhead (arrows mean money owed)
   SHELVES.forEach(sh => all.forEach(o => { const n = Object.values(atShelf(st, sh, o)).reduce((t, b) => t + count(b), 0); if (n) edges.push({ from: o, to: sh, n }); }));
   if (!edges.length) return "";
-  const ids = all.filter(i => edges.some(e => e.from == i || e.to == i)).sort((a, b) => isShelf(a) - isShelf(b) || a - b), at = {}; // only who has an arrow; shelves last
+  const ids = circleOrder(all.filter(i => edges.some(e => e.from == i || e.to == i)).sort((a, b) => isShelf(a) - isShelf(b) || a - b), edges), at = {}; // only who has an arrow
   ids.forEach((p, k) => { const t = -Math.PI / 2 + k * 2 * Math.PI / ids.length; at[p] = [cx + R * Math.cos(t), cy + R * Math.sin(t)]; });
   // Centre the drawing (circles and the names under them): with few people the circle's points sit off-centre.
   const xs = ids.map(p => at[p][0]), ys = ids.map(p => at[p][1]);
@@ -198,7 +219,7 @@ function owesMap() {
     const lx = (sx + 2 * qx + ex) / 4, ly = (sy + 2 * qy + ey) / 4, mine = from == me || to == me;
     if (n) return `<g class="shelf${mine ? " mine" : ""}"><path d="M${sx},${sy} Q${qx},${qy} ${ex},${ey}"/><text x="${lx}" y="${ly}" dy="4">${nb(n)}</text></g>`;
     return `<g class="${mine ? "mine" : ""}"><path d="M${sx},${sy} Q${qx},${qy} ${ex},${ey}" marker-end="url(#ah${mine ? "m" : ""})"/>
-      <text x="${lx}" y="${ly}" dy="4">${kRs(v)}</text></g>`;
+      <text x="${lx}" y="${ly}" dy="4">${rs(v)}</text></g>`;
   }).join("");
   const nodes = ids.map(i => [PEOPLE[i], i]).map(([n, i]) => `<g class="node${i == me ? " me" : ""}" ${i == me ? "" : `data-person="${i}" role="button"`} aria-label="${n}">
     ${isShelf(i) ? `<rect x="${at[i][0] - r}" y="${at[i][1] - r}" width="${2 * r}" height="${2 * r}" rx="8"/>` : `<circle cx="${at[i][0]}" cy="${at[i][1]}" r="${r}"/>`}${i == TEMPLE
