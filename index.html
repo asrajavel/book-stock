@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Book Stock">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <div class="app std">
@@ -69,6 +69,7 @@ const bookName = id => `${SHORT(B(id))} <span class="lang">${B(id).language}</sp
 const nz = o => Object.entries(o).filter(([, n]) => n);
 const pos = o => Object.entries(o).filter(([, n]) => n > 0);
 const count = o => pos(o).reduce((t, [, n]) => t + n, 0);
+const num = n => n ? ` <span class="tag">${n}</span>` : ""; // a book count on a tab
 const value = o => pos(o).reduce((t, [id, n]) => t + n * B(id).price, 0); // ponytail: today's price (books.js); entry_lines keeps the price on the lend day if that ever matters
 const nb = n => `${n} book${n == 1 ? "" : "s"}`;
 const books = o => pos(o).map(([id, n]) => `${n} ${SHORT(B(id))}${B(id).language == "ENG" ? "" : " " + B(id).language}`).join(", ");
@@ -227,10 +228,11 @@ function owes(p) {
 let vpile = null, vplace = null;
 function pilesHtml(groups) {
   if (!groups.length) return `<p class="empty">No books</p>`;
-  const seg = (attr, list, on) => `<div class="seg vtabs" role="group">${list.map(([k, l]) => `<button data-${attr}="${k}" aria-pressed="${k == on}">${l}</button>`).join("")}</div>`;
+  const seg = (attr, list, on, n) => `<div class="seg vtabs" role="group">${list.map(x => `<button data-${attr}="${x[0]}" aria-pressed="${x[0] == on}"><span>${x[1]}</span>${num(n(x))}</button>`).join("")}</div>`;
+  const inPile = ([, , places]) => places.reduce((t, [, , o]) => t + count(o), 0);
   const [key, , places] = groups.find(([k]) => k == vpile) || groups[0];
   const [pk, , o, note = ""] = places.find(([k]) => k == vplace) || places[0], L = langs([o]);
-  return (groups.length > 1 ? seg("pile", groups, key) : "") + (places.length > 1 || !["hand", "own"].includes(pk) ? seg("place", places, pk) : "")
+  return (groups.length > 1 ? seg("pile", groups, key, inPile) : "") + (places.length > 1 || !["hand", "own"].includes(pk) ? seg("place", places, pk, ([, , o]) => count(o)) : "")
     + L.row + note + bookList(L.only(o));
 }
 // An owner's books on a shelf, by the owner's pile they came from: { own or Temple: books }.
@@ -401,13 +403,14 @@ const rank = t => (LANG_ORDER.indexOf(t) + 1) || 99;
 const tagsFor = has => [...new Set(BOOKS.map(tagOf))].sort((a, b) => has.has(b) - has.has(a) || rank(a) - rank(b) || a.localeCompare(b));
 // Book screens (Stock, a person's stock, a shelf): the language tags over piles `objs`, and only(o) keeps the chosen tag's books.
 let vlang = null;
+const only = (o, t) => Object.fromEntries(Object.entries(o).filter(([id]) => tagOf(B(id)) == t));
 function langs(objs) {
   const has = new Set(objs.flatMap(o => nz(o).map(([id]) => tagOf(B(id))))), tags = tagsFor(has);
   if (!has.has(vlang)) vlang = tags.find(t => has.has(t)) || null;
   return {
     row: has.size ? `<div class="chips vchips" role="group" aria-label="Language"><i class="cind" aria-hidden="true"></i>${tags.map(t =>
-      `<button class="chip" data-lang="${t}" aria-pressed="${t == vlang}"${has.has(t) ? "" : " disabled"}>${t}</button>`).join("")}</div>` : "",
-    only: o => Object.fromEntries(Object.entries(o).filter(([id]) => tagOf(B(id)) == vlang)),
+      `<button class="chip" data-lang="${t}" aria-pressed="${t == vlang}"${has.has(t) ? "" : " disabled"}>${t}${num(objs.reduce((n, o) => n + count(only(o, t)), 0))}</button>`).join("")}</div>` : "",
+    only: o => only(o, vlang),
   };
 }
 // Part of the name ("krish"), each typed word starting a name word in order, or the initials ("kb").
@@ -428,7 +431,7 @@ function picker(act) {
   picking = true;
   $("#view").innerHTML = `<div class="top"><button class="round" data-x aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>${title}</h1></div>
     ${note ? `<p class="muted note">${note}</p>` : ""}
-    <div class="pickhead">${opts.length > 1 ? `<div class="seg" role="group">${opts.map((o, i) => `<button data-o="${i}" aria-pressed="${!i}">${o.label}</button>`).join("")}</div>` : ""}
+    <div class="pickhead">${opts.length > 1 ? `<div class="seg" role="group">${opts.map((o, i) => `<button data-o="${i}" aria-pressed="${!i}"><span>${o.label}</span>${num(o.limits && count(o.limits))}</button>`).join("")}</div>` : ""}
     <label class="field" aria-label="Search books">${SEARCH}<input type="search" placeholder="Search books"></label>
     <div class="chips" role="group" aria-label="Books"><i class="cind" aria-hidden="true"></i></div></div>
     <div id="pick-list"></div>`;
@@ -462,8 +465,8 @@ function picker(act) {
     const el = m.querySelector(".chips"), was = [el.firstChild.offsetLeft, el.firstChild.offsetWidth, el.firstChild.style.width];
     m.querySelector(".field").style.display = books.length <= 8 ? "none" : "";
     el.innerHTML = `<i class="cind" aria-hidden="true"></i>` + tags.map(t => {
-      const n = count(Object.fromEntries(pos(q).filter(([id]) => tagOf(B(id)) == t)));
-      return `<button class="chip" data-lang="${t}" aria-pressed="${t == lang}"${has.has(t) ? "" : " disabled"}>${t}${n ? `<b>${n}</b>` : ""}</button>`;
+      const n = count(only(q, t)), here = opt && count(only(opt.limits, t)); // picked; in the pile (none for the whole catalogue)
+      return `<button class="chip" data-lang="${t}" aria-pressed="${t == lang}"${has.has(t) ? "" : " disabled"}>${t}${here < Infinity ? num(here) : ""}${n ? `<b>${n}</b>` : ""}</button>`;
     }).join("");
     const on = el.querySelector('[aria-pressed="true"]');
     if (!on) return;

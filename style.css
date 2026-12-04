@@ -365,5 +365,7 @@ body:has(.app.std) { background: var(--bg); }
 .hist > summary h2::after { content: " ▸"; }
 .hist[open] > summary h2::after { content: " ▾"; }
 .ptabs, .vtabs { margin: 0 0 4px; }
-.vtabs button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
+:is(.vtabs, .pickhead .seg) button { display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; padding: 0 6px; }
+:is(.vtabs, .pickhead .seg) button > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+:is(.vtabs, .pickhead .seg) .tag { flex-shrink: 0; vertical-align: 0; }
 .std .chips .chip:disabled { color: var(--muted); opacity: .45; }
