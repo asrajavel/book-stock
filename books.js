@@ -50,7 +50,7 @@ const BOOKS = [
   {"id": 85, "name": "Krsna, the Reservoir of Pleasure", "short_name": "KROP", "language": "GUJ", "kind": "rare", "price": 25},
   {"id": 86, "name": "Raja-vidya", "short_name": "RV", "language": "GUJ", "kind": "common", "price": 60},
   {"id": 87, "name": "Perfect Questions, Perfect Answers", "short_name": "PQPA", "language": "GUJ", "kind": "common", "price": 60},
-  {"id": 88, "name": "Gopal Krishna", "short_name": null, "language": "ENG", "kind": "kids", "price": 60},
+  {"id": 88, "name": "Gopa Krishna", "short_name": null, "language": "ENG", "kind": "kids", "price": 60},
   {"id": 89, "name": "Ramayana", "short_name": null, "language": "ENG", "kind": "kids", "price": 100},
   {"id": 90, "name": "Dasavatara", "short_name": null, "language": "ENG", "kind": "kids", "price": 60},
   {"id": 91, "name": "Lord Krishna Dwarka Lila", "short_name": null, "language": "ENG", "kind": "kids", "price": 200},
