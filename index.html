@@ -727,7 +727,7 @@ async function boot() {
   if (!session) return signin();
   const { data, error } = await sb.rpc("my_person");
   if (error) throw error;
-  if (!data[0]) return screen(`<h1>No access</h1><p class="muted" style="text-align:center;margin:0">Only Pannaga and Rajavel can use this app for now.</p>
+  if (!data[0]) return screen(`<h1>No access</h1><p class="muted" style="text-align:center;margin:0">Ask Rajavel for access.</p>
     <div class="form"><button class="btn" onclick="location.reload()">Refresh</button><button class="link" data-signout>Sign out</button></div>`);
   me = signedIn = data[0].id;
   const pic = session.user.user_metadata?.avatar_url;

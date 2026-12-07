@@ -1,5 +1,5 @@
 -- Book Stock: Supabase schema. Live on project kbpzpwopkfhdbinlyzll (migrations book_stock_schema, book_stock_people_name_plain, book_stock_shelf_sub_pile); books loaded from books.js.
--- First launch: Pannaga and Rajavel sign in. Their people rows are created with their Google emails and is_admin;
+-- First launch: the admins (Pannaga, Rajavel, Sneha) sign in. Their people rows are created with their Google emails and is_admin;
 -- my_person() links each to its account on first sign-in. Anyone else is a guest (name only) or a shelf.
 -- Advisors: "security definer function executable by authenticated" is intended (the four rpc functions are the
 -- only write path; each checks private.is_admin()). Unindexed entries/entry_lines foreign keys are fine at this size.

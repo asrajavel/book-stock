@@ -6,13 +6,13 @@ Separate from the Book Distribution app: own repo, own Supabase project, no shar
 
 ## First launch
 
-- Only Pannaga and Rajavel use it (both admins): each records their own entries, so every entry involves the one recording it
+- Only Pannaga, Rajavel and Sneha use it (all admins): each records their own entries, so every entry involves the one recording it
   (except Take books from a shelf, which can name anyone as the taker).
-  No approval flow. Either admin can switch to the other's view from the account menu (remembered on that phone);
+  No approval flow. Any admin can switch to another admin's view from the account menu (remembered on that phone);
   entries then record as that person.
 - Others are guests: a name only, tagged "Guest", as in Book Distribution. The round + on People adds a Person (guest)
   or a Shelf (works like the Chaitanya Center, listed after people). Names are unique.
-- Sign-in: Google, only Pannaga's and Rajavel's accounts (both admins) can read or write. People rows have an account
+- Sign-in: Google, only the admins' accounts (Pannaga, Rajavel, Sneha) can read or write. People rows have an account
   link and an admin flag, so other logins later need no schema change: put the person's Google email on their guest row
   and their first sign-in links it, keeping all their entries. Sign-up requests, approval and the admin screens come then.
 - His current stock goes in with the normal buttons, dated the start day: own books with Buy books,
@@ -112,7 +112,7 @@ The Book Distribution catalogue, copied once (`books.js`, `covers/`): name, shor
 
 Done:
 
-- Supabase project of its own: Google sign-in (Pannaga and Rajavel only; row rules), Postgres.
+- Supabase project of its own: Google sign-in (admins only; row rules), Postgres.
 - Tables: books; people (guests, plus Temple and Chaitanya Center rows); stock entries (kind, from, to, pile, sold, date, who recorded);
   stock lines (entry, book, count, price on that day). Each save goes through one database function, all or nothing.
 - Balances are worked out in the browser from all entries.
