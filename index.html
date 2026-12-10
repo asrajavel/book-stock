@@ -63,7 +63,7 @@ const SHORT = b => b.short_name || b.name;
 const coverOf = b => `covers/${b.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.webp`;
 // A title without a cover gets the grey slot, and is remembered (self.noCover) so it isn't fetched again on every render.
 const GREY = `<span class="cover" style="background:var(--fill)"></span>`;
-const cover = id => self.noCover?.has(coverOf(B(id))) ? GREY : `<img class="cover" src="${coverOf(B(id))}" alt="" loading="lazy" decoding="async"
+const cover = id => self.noCover?.has(coverOf(B(id))) ? GREY : `<img class="cover" src="${coverOf(B(id))}" alt="" loading="lazy"
   onerror="(self.noCover ||= new Set).add(this.getAttribute('src')); this.outerHTML = '${GREY.replace(/"/g, "&quot;")}'">`;
 const bookName = id => `${SHORT(B(id))} <span class="lang">${B(id).language}</span>`;
 const nz = o => Object.entries(o).filter(([, n]) => n);
