@@ -2,7 +2,7 @@
 // no-cache: ask the server every time (cheap, it answers "unchanged"), else Pages' 10-minute browser cache serves old files.
 // Images are the exception (as in Book Distribution): saved copy first, so re-renders show them at once without a blink.
 // Bump VERSION on each release to drop the old cache (and so a replaced image shows).
-const VERSION = "v28";
+const VERSION = "v29";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
