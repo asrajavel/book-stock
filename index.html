@@ -153,6 +153,7 @@ function phrase(e) {
   const amt = rs(value(e.lines));
   if (isShelf(e.from) || isShelf(e.to)) {
     const whose = e.src == me ? "yours" : e.src == e.from ? "own books" : `${P(e.src)}'s`, sh = P(isShelf(e.to) ? e.to : e.from);
+    if (e.kind == "lend" && isShelf(e.from) && isShelf(e.to)) return `Moved ${e.src == me ? "yours" : `${P(e.src)}'s`} from ${P(e.from)} to ${P(e.to)}`;
     if (e.kind == "lend" && isShelf(e.to)) return e.from == me ? `Put at ${sh}` + (e.src != me ? ` (${P(e.src)}'s)` : "") : `${P(e.from)} put ${whose} at ${sh}`;
     if (e.kind == "lend") return e.to == me ? `Took ${whose} from ${sh}` : `${P(e.to)} took ${whose} from ${sh}`;
     if (e.kind == "return") return e.to == me ? `Took back from ${sh}` : `${P(e.to)} took back from ${sh}`;
@@ -455,8 +456,8 @@ const SEARCH = `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d=
 
 function picker(act) {
   const [title, opts, entry, note] = ACTS[act]();
-  // Taking from a shelf: who took (me first, then every other person); the entry names them as the taker.
-  const takers = act == "take" && isShelf(person) ? [me, ...people().filter(p => p != TEMPLE)] : [];
+  // Taking from a shelf: who took (me first, then every other person), or another shelf they moved to; the entry names it.
+  const takers = act == "take" && isShelf(person) ? [me, ...people().filter(p => p != TEMPLE), ...[...SHELVES].filter(s => s != person)] : [];
   const qs = opts.map(() => ({})); // each pile keeps its own counts when switching tabs
   let opt = opts[0], q = qs[0], lang = null, find = "", more = false, seen = {};
   // A full screen over the current one: back arrow (or the phone's back) leaves it, asking first if books are picked.
@@ -464,7 +465,7 @@ function picker(act) {
   picking = true;
   $("#view").innerHTML = `<div class="top"><button class="round" data-x aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>${title}</h1></div>
     ${note ? `<p class="muted note">${note}</p>` : ""}
-    <div class="pickhead">${takers.length ? `<label class="field"><span class="muted" style="white-space:nowrap">Taken by</span><select class="who">${takers.map(p => `<option value="${p}">${p == me ? "Me" : PEOPLE[p]}</option>`).join("")}</select></label>` : ""}
+    <div class="pickhead">${takers.length ? `<label class="field"><span class="muted" style="white-space:nowrap">Taken by</span><select class="who">${takers.map(p => `<option value="${p}">${p == me ? "Me" : isShelf(p) ? `Moved to ${PEOPLE[p]}` : PEOPLE[p]}</option>`).join("")}</select></label>` : ""}
     <div class="piles"></div>
     <label class="field" aria-label="Search books">${SEARCH}<input type="search" placeholder="Search books"></label>
     <div class="chips" role="group" aria-label="Books"><i class="cind" aria-hidden="true"></i></div></div>

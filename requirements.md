@@ -98,7 +98,8 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
   shelf: Own, Temple's), shown even when only one, except when the books are only in hand (or, on a shelf, only Own); then the picker's language
   tags, then that place's books. Each tab and language tag shows its book count in a blue tag (a row of tabs that runs out of room scrolls sideways, like the language tags). Pickers too: the Whose books switch and each language tag show what the pile holds; a language tag also shows how many are picked (solid blue). Tab, place and language carry over between screens.
 - A shelf keeps each owner's books by pile (own or Temple's); Take books from a shelf picks the owner ("Pannaga's", shown even when only one), then a second row Own / Temple's
-  (left out when that owner has only Own there); above them a "Taken by" dropdown (Me, then each person) records the take for that person.
+  (left out when that owner has only Own there); above them a "Taken by" dropdown (Me, then each person, then "Moved to" each other shelf) records the take for that person,
+  or moves the books to that shelf (still the owner's; no debt changes; History: "Moved Pannaga's from A to B").
 - **Chaitanya Center page**: Books here (by owner's name, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); on the map a square.
 - **History**: my entries (and shelf takes I recorded for others), newest first; a give or distribute from someone else's pile says whose.
   Each entry has a bin button: "Delete entry?" (a mistake is fixed by deleting it and entering it again; no edit). Not allowed when
