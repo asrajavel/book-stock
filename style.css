@@ -266,6 +266,7 @@ body:has(.app.std) { background: var(--bg); }
 .std .tabs { background: var(--surface); border-top: 1px solid var(--line); }
 .std .bar .total strong { font-family: var(--text); font-size: 20px; font-weight: 700; }
 .std .btn { height: 48px; padding: 0 32px; border-radius: 12px; font-size: 17px; }
+.std .bar .btn.wide { padding: 0 8px; white-space: nowrap; } /* three in a row on a person page */
 /* tab bar: 24px icons, 12px labels; the selected tab is blue with its icon filled; room for the phone's home bar */
 .std .tabs { padding-bottom: env(safe-area-inset-bottom, 0px); }
 .std .tabs button { height: 56px; gap: 2px; font-size: 12px; }
@@ -370,7 +371,7 @@ body:has(.app.std) { background: var(--bg); }
 .hist > summary::-webkit-details-marker { display: none; }
 .hist > summary h2::after { content: " ▸"; }
 .hist[open] > summary h2::after { content: " ▾"; }
-.ptabs, .vtabs { margin: 0 0 4px; }
+.vtabs { margin: 0 0 4px; }
 :is(.vtabs, .pickhead .seg) button { display: flex; align-items: center; justify-content: center; gap: 5px; }
 :is(.vtabs, .pickhead .seg) .tag { flex-shrink: 0; vertical-align: 0; }
 .std .chips .chip:disabled { color: var(--muted); opacity: .45; }
