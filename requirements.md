@@ -107,7 +107,7 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
 
 ## Books
 
-The Book Distribution catalogue, copied once (`books.js`, `covers/`): name, short name, language (3-letter code), kind
+The Book Distribution catalogue, copied once (`books.js`, `covers/`): name, short name, language (3-letter code, or KIDS for kids books), kind
 (common, rare, kids), price. New books and price changes are made in both apps.
 
 ## Build

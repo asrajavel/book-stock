@@ -11,7 +11,7 @@ alter table entries     disable trigger audit;
 alter table entry_lines disable trigger audit;
 
 truncate entry_lines, entries, audit_log, people, books;
-insert into books       select * from backup_20261207.books;
+insert into books       select id, name, short_name, case when kind = 'kids' then 'KIDS' else language end, kind, price from backup_20261207.books; -- the snapshot has kids books as ENG
 insert into people      overriding system value select * from backup_20261207.people;
 insert into entries     overriding system value select * from backup_20261207.entries;
 insert into entry_lines select * from backup_20261207.entry_lines;

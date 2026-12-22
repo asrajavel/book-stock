@@ -33,11 +33,11 @@ create table books (
   id          bigint primary key,
   name        text not null,
   short_name  text,
-  language    text not null check (language ~ '^[A-Z]{3}$'),
+  language    text not null check (language ~ '^([A-Z]{3}|KIDS)$'),
   kind        text not null check (kind in ('common', 'rare', 'kids')),
   price       int not null check (price >= 0),                       -- whole rupees
   unique (name, language),
-  check (kind <> 'kids' or language = 'ENG')
+  check ((kind = 'kids') = (language = 'KIDS'))
 );
 
 -- One movement of books or money. src is the pile (whose books): the owner's people id.
