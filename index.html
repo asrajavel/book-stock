@@ -177,57 +177,76 @@ const historyList = list => `<ul class="list">${list.slice().reverse().map(e => 
   <button class="round del" data-entry="${e.id}" aria-label="Delete entry">${TRASH}</button></li>`).join("")
   || `<li class="empty">Nothing yet</li>`}</ul>`;
 
-// Who-owes-whom map: everyone on a circle, an arrow from each person to whoever they owe.
-// Order on the circle with the fewest crossing lines, then the shortest (a shelf next to its owner); the first stays on top.
-// ponytail: tries every order, fine up to 9 on the map; past that keeps the given order.
-function circleOrder(ids, edges) {
-  const n = ids.length;
-  if (n < 4 || n > 9) return ids;
-  let best = ids, bestScore = Infinity;
-  const score = order => {
-    const k = {}; order.forEach((p, i) => k[p] = i);
-    const ch = edges.map(e => [k[e.from], k[e.to]].sort((a, b) => a - b));
-    let s = ch.reduce((t, [a, b]) => t + Math.min(b - a, n - b + a), 0);
-    ch.forEach(([a, b], i) => ch.slice(i + 1).forEach(([c, d]) => {
-      if (a != c && a != d && b != c && b != d && (a < c && c < b) != (a < d && d < b)) s += 100;
-    }));
-    return s;
+// Who-owes-whom map: money only, in rows. Whoever is owed sits above whoever owes them, so arrows point up.
+// Shelves are not on it (their book counts are in the list below).
+function mapRows(ids, edges) {
+  const depth = (p, seen) => Math.max(0, ...edges.filter(e => e.from == p && !seen.includes(e.to)).map(e => 1 + depth(e.to, [...seen, e.to])));
+  const rank = Object.fromEntries(ids.map(p => [p, depth(p, [p])])), pays = p => edges.some(e => e.from == p);
+  ids.filter(p => !pays(p)).forEach(p => rank[p] = Math.max(0, Math.min(...edges.filter(e => e.to == p).map(e => rank[e.from])) - 1)); // owes nobody: just above who pays them
+  const rows = [];
+  [...new Set(Object.values(rank))].sort((a, b) => a - b).forEach(k => {
+    const row = ids.filter(p => rank[p] == k);
+    while (row.length) rows.push(row.splice(0, 5)); // ponytail: 5 fit across a phone; more go on another row
+  });
+  // Order in each row: fewest crossing arrows, then the shortest. One row at a time, twice over.
+  const perms = a => a.length < 2 ? [a] : a.flatMap((x, i) => perms(a.filter((_, j) => j != i)).map(r => [x, ...r]));
+  const score = () => {
+    const x = {}, y = {}; rows.forEach((r, j) => r.forEach((p, i) => { x[p] = (i + .5) / r.length; y[p] = j; }));
+    return edges.reduce((t, e, i) => t + Math.abs(x[e.from] - x[e.to]) + 10 * edges.slice(i + 1).filter(f =>
+      y[e.from] == y[f.from] && y[e.to] == y[f.to] && (x[e.from] - x[f.from]) * (x[e.to] - x[f.to]) < 0).length, 0);
   };
-  const go = (order, rest) => {
-    if (!rest.length) { const s = score(order); if (s < bestScore) { best = order; bestScore = s; } return; }
-    rest.forEach((p, i) => go([...order, p], rest.filter((_, j) => j != i)));
-  };
-  go([ids[0]], ids.slice(1));
-  return best;
+  for (let pass = 0; pass < 2; pass++) rows.forEach((r, j) => {
+    let best = r, low = Infinity;
+    perms(r).forEach(o => { rows[j] = o; const s = score(); if (s < low - 1e-9) { low = s; best = o; } });
+    rows[j] = best;
+  });
+  return rows;
+}
+// A name on at most two lines of `max` letters
+function nameLines(name, max) {
+  const lines = [""];
+  name.split(" ").forEach(w => { const l = lines.at(-1); if (l && (l + " " + w).length > max) lines.push(w); else lines[lines.length - 1] = l ? l + " " + w : w; });
+  const cut = lines.length > 2 ? [lines[0], lines.slice(1).join(" ")] : lines;
+  return cut.map(l => l.length > max ? l.slice(0, max - 1) + "…" : l);
 }
 function owesMap() {
-  const W = 360, H = 310, cx = W / 2, cy = 150, R = 118, r = 22;
-  const all = PEOPLE.map((_, i) => i), edges = [], st = S();
-  all.forEach(a => all.forEach(b => { const v = !isShelf(a) && !isShelf(b) && value(owedBy(a, b)); if (a != b && v) edges.push({ from: b, to: a, v }); }));
-  // an owner's books on a shelf: a dashed line with the count, no arrowhead (arrows mean money owed)
-  SHELVES.forEach(sh => all.forEach(o => { const n = Object.values(atShelf(st, sh, o)).reduce((t, b) => t + count(b), 0); if (n) edges.push({ from: o, to: sh, n }); }));
+  const W = 360, r = 22, all = PEOPLE.map((_, i) => i).filter(i => !isShelf(i)), edges = [];
+  all.forEach(a => all.forEach(b => { const v = a != b && value(owedBy(a, b)); if (v) edges.push({ from: b, to: a, v }); }));
   if (!edges.length) return "";
-  const ids = circleOrder(all.filter(i => edges.some(e => e.from == i || e.to == i)).sort((a, b) => isShelf(a) - isShelf(b) || a - b), edges), at = {}; // only who has an arrow
-  ids.forEach((p, k) => { const t = -Math.PI / 2 + k * 2 * Math.PI / ids.length; at[p] = [cx + R * Math.cos(t), cy + R * Math.sin(t)]; });
-  // Centre the drawing (circles and the names under them): with few people the circle's points sit off-centre.
-  const xs = ids.map(p => at[p][0]), ys = ids.map(p => at[p][1]);
-  const mx = W / 2 - (Math.min(...xs) + Math.max(...xs)) / 2, my = H / 2 - (Math.min(...ys) - r + Math.max(...ys) + r + 18) / 2;
-  ids.forEach(p => { at[p][0] += mx; at[p][1] += my; });
-  const lines = edges.map(({ from, to, v, n }) => {
-    const [x1, y1] = at[from], [x2, y2] = at[to], dx = x2 - x1, dy = y2 - y1, d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d;
-    const [sx, sy, ex, ey] = [x1 + ux * r, y1 + uy * r, x2 - ux * (r + 4), y2 - uy * (r + 4)];
-    const qx = (sx + ex) / 2 - uy * 18, qy = (sy + ey) / 2 + ux * 18; // bend right, so A→B and B→A don't overlap
-    const lx = (sx + 2 * qx + ex) / 4, ly = (sy + 2 * qy + ey) / 4, mine = from == me || to == me;
-    if (n) return `<g class="shelf${mine ? " mine" : ""}"><path d="M${sx},${sy} Q${qx},${qy} ${ex},${ey}"/><text x="${lx}" y="${ly}" dy="4">${nb(n)}</text></g>`;
+  const rows = mapRows(all.filter(i => edges.some(e => e.from == i || e.to == i)), edges), at = {}; // only who has an arrow
+  let y = r + 12;
+  rows.forEach((row, j) => {
+    const names = row.map(p => nameLines(PEOPLE[p], Math.floor(W / row.length / 7)));
+    row.forEach((p, i) => at[p] = { x: W * (i + .5) / row.length, y, j, name: names[i] });
+    y += 2 * r + 14 * Math.max(...names.map(n => n.length)) + 64; // the 64 is the arrow's room
+  });
+  const H = y - r - 64 + 14;
+  const taken = [];
+  const lines = edges.map(({ from, to, v }) => {
+    const a = at[from], b = at[to], mine = from == me || to == me;
+    const up = a.j > b.j, bend = !up || a.j - b.j > 1 || edges.some(e => e.from == to && e.to == from) ? 26 : 0; // curves past a row between, or the arrow back
+    let sx, sy, ex, ey;
+    if (up) { // from the top of the payer's circle to just under the other's name
+      sx = a.x; sy = a.y - r; ex = b.x + Math.max(-16, Math.min(16, (a.x - b.x) * .15)); ey = b.y + r + 14 * b.name.length + 8;
+    } else {
+      const d = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / d, uy = (b.y - a.y) / d;
+      sx = a.x + ux * r; sy = a.y + uy * r; ex = b.x - ux * (r + 4); ey = b.y - uy * (r + 4);
+    }
+    const d = Math.hypot(ex - sx, ey - sy) || 1, qx = (sx + ex) / 2 - (ey - sy) / d * bend, qy = (sy + ey) / 2 + (ex - sx) / d * bend;
+    // The ₹ sits nearer the payer, where arrows are apart; it slides along its arrow when another ₹ is there.
+    const on = (t, s, q, e) => (1 - t) ** 2 * s + 2 * t * (1 - t) * q + t * t * e, w = rs(v).length * 7;
+    const spots = [.4, .2, .6, .75].map(t => ({ x: on(t, sx, qx, ex), y: on(t, sy, qy, ey), w }));
+    const spot = spots.find(p => !taken.some(o => Math.abs(o.x - p.x) < (o.w + w) / 2 && Math.abs(o.y - p.y) < 13)) || spots[0];
+    taken.push(spot);
     return `<g class="${mine ? "mine" : ""}"><path d="M${sx},${sy} Q${qx},${qy} ${ex},${ey}" marker-end="url(#ah${mine ? "m" : ""})"/>
-      <text x="${lx}" y="${ly}" dy="4">${rs(v)}</text></g>`;
+      <text x="${spot.x}" y="${spot.y}" dy="4">${rs(v)}</text></g>`;
   }).join("");
-  const nodes = ids.map(i => [PEOPLE[i], i]).map(([n, i]) => `<g class="node${i == me ? " me" : ""}" ${i == me ? "" : `data-person="${i}" role="button"`} aria-label="${n}">
-    ${isShelf(i) ? `<rect x="${at[i][0] - r}" y="${at[i][1] - r}" width="${2 * r}" height="${2 * r}" rx="8"/>` : `<circle cx="${at[i][0]}" cy="${at[i][1]}" r="${r}"/>`}${i == TEMPLE
-      ? `<image href="temple.png" x="${at[i][0] - r}" y="${at[i][1] - r}" width="${2 * r}" height="${2 * r}" clip-path="circle(50%)"/>`
-      : `<text x="${at[i][0]}" y="${at[i][1]}" dy="5">${n[0]}</text>` + (GUESTS.has(i) || isShelf(i) // a guest's or shelf's photo covers the initial; a missing one draws nothing
-        ? `<image href="pics/${i}.png" x="${at[i][0] - r}" y="${at[i][1] - r}" width="${2 * r}" height="${2 * r}" clip-path="${isShelf(i) ? "inset(0 round 8px)" : "circle(50%)"}" onerror="this.remove()"/>` : "")}
-    <text class="nm" x="${at[i][0]}" y="${at[i][1] + r + 14}">${n}</text></g>`).join("");
+  const nodes = rows.flat().map(i => { const { x, y, name } = at[i]; return `<g class="node${i == me ? " me" : ""}" ${i == me ? "" : `data-person="${i}" role="button"`} aria-label="${PEOPLE[i]}">
+    <circle cx="${x}" cy="${y}" r="${r}"/>${i == TEMPLE
+      ? `<image href="temple.png" x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" clip-path="circle(50%)"/>`
+      : `<text x="${x}" y="${y}" dy="5">${PEOPLE[i][0]}</text>` + (GUESTS.has(i) // a guest's photo covers the initial; a missing one draws nothing
+        ? `<image href="pics/${i}.png" x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" clip-path="circle(50%)" onerror="this.remove()"/>` : "")}
+    ${name.map((l, k) => `<text class="nm" x="${x}" y="${y + r + 14 + 14 * k}">${l}</text>`).join("")}</g>`; }).join("");
   return `<svg class="omap" viewBox="0 0 ${W} ${H}" role="img" aria-label="Who pays whom">
     <defs>${["", "m"].map(k => `<marker id="ah${k}" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z"/></marker>`).join("")}</defs>
     ${lines}${nodes}</svg>`;
