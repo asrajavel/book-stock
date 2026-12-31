@@ -95,7 +95,7 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
   once books are picked; the phone's back too), total and Save in the bottom bar. Give, Sell and Move start with the shelf, then Whose books (each owner, then Own / Temple's); each pile and shelf keeps its own counts,
   and Save records all of them (one entry per pile).
   Books are picked as in Book Distribution: language tags (ENG, KIDS, TAM, HIN, KAN, TEL, then A to Z), search by name or initials,
-  common books first; the count is typed or set with − and +, up to what the pile holds. The whole catalogue (Buy, Take from Temple) folds rare books under "More books"; a pile lists all its books.
+  common books first; the count is typed or set with − and +, up to what the pile holds; a plain tick box after + picks all copies (untick: none; not shown where there is no limit). The whole catalogue (Buy, Take from Temple) folds rare books under "More books"; a pile lists all its books.
   Every screen shows all language tags: those with books there first, the rest greyed out after them; search only when there are more than 8 books.
 - **Book screens** (Stock, a person's stock, a shelf page): Whose books tabs (Own, Temple's, Pannaga's…; on a shelf, one per
   owner by name, mine first, shown even when only one, so a Temple's pile reads as its owner's; elsewhere none when only one), then place tabs (Stock: each shelf, Cash with "To pay <person> · ₹";

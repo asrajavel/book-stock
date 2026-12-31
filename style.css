@@ -260,6 +260,15 @@ body:has(.app.std) { background: var(--bg); }
 .std .center h1 { font-family: var(--text); font-size: 34px; letter-spacing: -0.02em; }
 .std .step .hrs { height: 44px; border-inline: 1px solid var(--line); font-family: var(--text); font-size: 18px; }
 .std .step .unit { display: none; }
+/* tick box after the stepper: all copies; the stepper gives up some width for it */
+.all { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: 0 -11px 0 -8px; cursor: pointer; }
+.all input { appearance: none; -webkit-appearance: none; display: grid; place-items: center; width: 18px; height: 18px; margin: 0; border: 1px solid color-mix(in srgb, var(--muted) 45%, var(--surface)); border-radius: 5px; background: var(--surface); cursor: pointer; }
+.all input:checked { border-color: var(--accent); background: var(--accent); }
+.all input:checked::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--accent-fg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.std .list .row:has(.all) { gap: 10px; }
+.row:has(.all) .name { overflow-wrap: anywhere; }
+.std .step:has(+ .all) button { width: 36px; }
+.std .step:has(+ .all) .hrs { width: 40px; }
 .std .toast { border-radius: 12px; }
 /* the action bar is part of the page (grey, no lines); only the tab bar is white, with one hairline on top */
 .std .bottom { background: var(--bg); border-top: 0; }

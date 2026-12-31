@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Book Stock">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
 <div class="app std">
@@ -579,7 +579,7 @@ function picker(act) {
     const n = q[b.id] || 0, max = opt.limits[b.id];
     return `<li class="row${n ? " on" : ""}" data-id="${b.id}">${cover(b.id)}
       <div class="info"><div class="name">${bookName(b.id)}</div><div class="sub num">${max < Infinity ? `of ${max} · ` : ""}${rs(b.price)}</div></div>
-      <div class="step"><button data-d="-1"${n ? "" : " disabled"} aria-label="One less ${b.name}">−</button><input class="hrs num" type="text" inputmode="numeric" value="${n}" aria-label="Count of ${b.name}"><button class="plus" data-d="1"${n >= max ? " disabled" : ""} aria-label="One more ${b.name}">+</button></div></li>`;
+      <div class="step"><button data-d="-1"${n ? "" : " disabled"} aria-label="One less ${b.name}">−</button><input class="hrs num" type="text" inputmode="numeric" value="${n}" aria-label="Count of ${b.name}"><button class="plus" data-d="1"${n >= max ? " disabled" : ""} aria-label="One more ${b.name}">+</button></div>${max < Infinity ? `<label class="all"><input type="checkbox"${n >= max ? " checked" : ""} aria-label="All ${max} of ${b.name}"></label>` : ""}</li>`;
   };
   const chips = () => {
     const books = all(), has = new Set(books.map(tagOf)), tags = tagsFor(has);
@@ -658,6 +658,11 @@ function picker(act) {
     const n = setCount(r, +e.target.value.replace(/\D/g, "") || 0);
     if (e.target.value !== "" && +e.target.value !== n) e.target.value = n;
   };
+  m.querySelector("#pick-list").addEventListener("change", e => { // the tick box: all copies, or none
+    if (!e.target.matches(".all input")) return;
+    const r = e.target.closest("[data-id]");
+    r.querySelector(".hrs").value = setCount(r, e.target.checked ? opt.limits[r.dataset.id] : 0);
+  });
   m.querySelector("#pick-list").addEventListener("focusout", e => { const r = e.target.closest("[data-id]"); if (r && e.target.matches(".hrs")) e.target.value = q[r.dataset.id] || 0; });
   m.querySelector("#pick-list").addEventListener("focusin", e => { if (e.target.matches(".hrs")) e.target.select(); });
   // Changes only this row and the counts and total that include it: no redraw, so covers don't blink and a quick second tap isn't lost.
@@ -667,6 +672,7 @@ function picker(act) {
     if (!n) delete q[id];
     r.classList.toggle("on", !!n);
     r.querySelector('[data-d="-1"]').disabled = !n; r.querySelector(".plus").disabled = n >= opt.limits[id];
+    const tick = r.querySelector(".all input"); if (tick) tick.checked = n >= opt.limits[id];
     const mb = m.querySelector("[data-more]");
     if (mb) { const k = count(Object.fromEntries(pos(q).filter(([x]) => B(x).kind == "rare" && tagOf(B(x)) == lang)));
       mb.textContent = (more ? "Fewer books" : "More books") + (k ? ` · ${k}` : ""); }
