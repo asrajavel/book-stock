@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Book Stock">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 <div class="app std">
@@ -75,7 +75,6 @@ const count = o => pos(o).reduce((t, [, n]) => t + n, 0);
 const num = n => n ? ` <span class="tag">${n}</span>` : ""; // a book count on a tab
 const value = o => pos(o).reduce((t, [id, n]) => t + n * B(id).price, 0); // ponytail: today's price (books.js); entry_lines keeps the price on the lend day if that ever matters
 const nb = n => `${n} book${n == 1 ? "" : "s"}`;
-const books = o => pos(o).map(([id, n]) => `${n} ${SHORT(B(id))}${B(id).language == "ENG" ? "" : " " + B(id).language}`).join(", ");
 const ALL = () => Object.fromEntries(BOOKS.map(b => [b.id, Infinity]));
 const sumOf = list => list.reduce((acc, o) => { for (const [k, n] of Object.entries(o)) acc[k] = (acc[k] || 0) + n; return acc; }, {});
 
@@ -113,7 +112,8 @@ function state() {
   }
   return { hold, loans, cash };
 }
-const S = () => state();
+let done = null, doneFor = null; // the last replay, kept until entries are loaded again (a screen asks hundreds of times)
+const S = () => doneFor == entries ? done : (done = state(), doneFor = entries, done);
 // Book counts below zero in any pile if entries were only `list` (deleting an entry must not leave books "Missing an entry").
 const below = list => { const all = entries; entries = list; const { hold } = state(); entries = all;
   return Object.values(hold).flatMap(Object.values).flatMap(Object.values).filter(n => n < 0).length; };
@@ -137,7 +137,7 @@ const heldOf = (holder, lender) => Object.fromEntries(pos(owedBy(lender, holder)
 // Owed books that were sold: only these can be paid for (lent-on ones are paid once that person pays).
 const soldOf = (holder, lender) => Object.fromEntries(pos(owedBy(lender, holder)).map(([id, n]) => [id, whereNow(id, n, holder, lender).sold]));
 // Owed books by place, for the place tabs: still held (in hand), with each person or shelf they went on to (no action),
-// sold. Either side records: the holder sees Pay cash (held) and Pay (sold); the lender sees Collect cash (Take cash for held books is in the bottom bar). Cash for held books means they were sold but not marked: it saves the sale and the payment together.
+// sold. Either side records: the holder sees Pay (sold); the lender sees Collect cash (Take cash for held books is in the bottom bar). Cash for held books means they were sold but not marked: it saves the sale and the payment together.
 function loanPlaces(holder, lender) {
   const owed = pos(owedBy(lender, holder)).map(([id, n]) => [id, whereNow(id, n, holder, lender)]);
   const held = Object.fromEntries(owed.map(([id, w]) => [id, w.held]));
@@ -147,7 +147,7 @@ function loanPlaces(holder, lender) {
   const iHold = holder == me;
   const acts = (...b) => `<div class="acts">${b.map(([act, label]) => `<button class="btn soft" data-act="${act}">${label}</button>`).join("")}</div>`;
   return [
-    ["hand", "In hand", held, "", iHold ? acts(["paycash", "Pay cash"]) : ""],
+    ["hand", "In hand", held],
     ...Object.keys(on).sort((a, b) => isShelf(b) - isShelf(a) || a - b).map(c => ["c" + c, PEOPLE[c], on[c]]),
     ["sold", "Sold", sold, `<p class="owe">${iHold ? "Cash to pay" : "Cash to collect"} · ${rs(value(sold))}</p>`, iHold ? acts(["pay", "Pay"]) : acts(["collect", "Collect cash"])],
   ].filter(([, , o]) => count(o));
@@ -322,7 +322,7 @@ function stockGroups(h) {
   const st = S(), hold = st.hold[h] || {};
   const groups = PEOPLE.map((_, s) => [s]).filter(([s]) => !isShelf(s)).sort(ownFirst(h)).map(([s]) => {
     const sold = s == h ? {} : soldOf(h, s);
-    return ["p" + s, pileName(h, s), [["hand", "In hand", hold[s] || {}, "", h == me ? `<div class="acts"><button class="btn soft" data-act="put">Put on a shelf</button></div>` : ""],
+    return ["p" + s, pileName(h, s), [["hand", "In hand", hold[s] || {}],
       ...[...SHELVES].map(sh => ["s" + sh, PEOPLE[sh], atShelf(st, sh, h)[s] || {}]),
       ["sold", "Cash", sold, `<p class="owe">To pay ${who(s)} · ${rs(value(sold))}</p>`, "", count(sold) ? cashRows(h, s, value(sold)) : ""]].filter(([, , o]) => nz(o).length)];
   }).filter(([, , places]) => places.length);
@@ -366,7 +366,7 @@ const VIEWS = {
   person() {
     const P = PEOPLE[person], mine = owedBy(person, me), theirs = owedBy(me, person), temple = person == TEMPLE;
     const top = `<div class="top"><button class="round" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>${P}</h1></div>`;
-    // One page: what's owed, then the book screen: "With you" (their books you hold: Pay cash / Pay), "Yours" (your books
+    // One page: what's owed, then the book screen: "With you" (their books you hold: Pay), "Yours" (your books
     // they hold, wherever they went: Collect cash; Take cash is in the bar), then their other piles. The Temple has only "With you".
     const pay = loanPlaces(me, person), get = temple ? [] : loanPlaces(person, me);
     const groups = [["with", "With you", pay], ["p" + me, "Yours", get], ...(temple ? [] : stockGroups(person).filter(([k]) => k != "p" + me))]
@@ -400,11 +400,9 @@ const VIEWS = {
 };
 
 // Whose books: one option per pile the holder has books in (the Temple has one endless pile).
-const piles = holder => holder == TEMPLE ? [{ src: TEMPLE, label: "", limits: ALL() }]
-  : isShelf(holder) ? Object.entries(S().hold[holder] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(me)).flatMap(([o]) => // a shelf: each owner's own and Temple's
-    Object.entries(atShelf(S(), holder, +o)).filter(([, b]) => pos(b).length).sort(ownFirst(o)).map(([s, b]) => ({ src: +o, sub: +s, limits: b })))
-  : Object.entries(S().hold[holder] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(holder))
-    .map(([src, o]) => ({ src: +src, label: pileName(holder, +src), limits: o }));
+const piles = holder => holder == TEMPLE ? [{ src: TEMPLE, limits: ALL() }]
+  : Object.entries(S().hold[holder] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(me)).flatMap(([o]) => // a shelf: each owner's own and Temple's
+    Object.entries(atShelf(S(), holder, +o)).filter(([, b]) => pos(b).length).sort(ownFirst(o)).map(([s, b]) => ({ src: +o, sub: +s, limits: b })));
 const one = limits => [{ limits }];
 // Every pile on every shelf (at: the shelf), for Give, Sell, Move and Return.
 const fromShelves = (keep = () => true) => [...SHELVES].flatMap(at => piles(at).map(o => ({ ...o, at }))).filter(keep);
@@ -412,12 +410,10 @@ const fromShelves = (keep = () => true) => [...SHELVES].flatMap(at => piles(at).
 const ACTS = {
   give: () => [`Give ${PEOPLE[person]}`, fromShelves(), o => ({ kind: "lend", from: o.at, to: person, src: o.src, sub: o.sub }), "", { label: "From" }],
   move: () => ["Move books", fromShelves(o => o.at == person), (o, at) => ({ kind: "lend", from: person, to: at, src: o.src, sub: o.sub }), "", { label: "Move to", list: [...SHELVES].filter(s => s != person) }],
-  put: () => ["Put on a shelf", piles(me), (o, at) => ({ kind: "lend", from: me, to: at, src: o.src }), "", { label: "Put at", list: [...SHELVES] }],
   take: () => ["Take from Temple", piles(TEMPLE), (o, at) => ({ kind: "lend", from: TEMPLE, to: me, src: TEMPLE, via: at }), "", { label: "Keep at", list: [...SHELVES] }],
   back: () => [`Take back from ${PEOPLE[person]}`, one(heldOf(person, me)), (o, at) => ({ kind: "lend", from: person, to: at, src: me }), "", { label: "Put at", list: [...SHELVES] }],
   return: () => ["Return to Temple", fromShelves(o => o.src == me && o.sub == TEMPLE), o => ({ kind: "return", from: me, to: TEMPLE, via: o.at }), "", { label: "From" }],
   pay: () => [`Pay ${PEOPLE[person]}`, one(soldOf(me, person)), { kind: "pay", from: me, to: person }],
-  paycash: () => [`Pay ${PEOPLE[person]}`, one(heldOf(me, person)), { kind: "pay", from: me, to: person, sell: true }],
   takecash: () => [`Take cash from ${PEOPLE[person]}`, one(heldOf(person, me)), { kind: "pay", from: person, to: me, sell: true }],
   collect: () => [`Collect cash from ${PEOPLE[person]}`, one(soldOf(person, me)), { kind: "pay", from: person, to: me }],
   add: () => ["Buy books", one(ALL()), (o, at) => ({ kind: "add", to: me, via: at }), "These are books you already own or bought prepaid. These are NOT books purchased on LOAN.", { label: "Keep at", list: [...SHELVES] }],
@@ -625,7 +621,7 @@ function picker(act) {
   const drawPiles = () => {
     const opts = cur(), idx = o => all0.indexOf(o);
     const owners = [...new Set(opts.map(o => o.src))], mine = opts.map(o => [o, idx(o)]).filter(([o]) => o.src == opt.src);
-    m.querySelector(".piles").innerHTML = !shelf ? (opts.length > 1 ? tabRow(opts.map(o => ["o", idx(o), o.label, o.limits && count(o.limits), o == opt])) : "")
+    m.querySelector(".piles").innerHTML = !shelf ? ""
       : tabRow(owners.map(s => ["own", s, PEOPLE[s] + "'s", opts.filter(o => o.src == s).reduce((t, o) => t + count(o.limits), 0), s == opt.src]))
         + (mine.length == 1 && mine[0][0].sub != TEMPLE ? "" : tabRow(mine.map(([o, i]) => ["o", i, o.sub == TEMPLE ? "Temple's" : "Own", count(o.limits), o == opt])));
   };

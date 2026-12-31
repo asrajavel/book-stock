@@ -16,7 +16,7 @@ Separate from the Book Distribution app: own repo, own Supabase project, no shar
   and their first sign-in links it, keeping all their entries. Sign-up requests, approval and the admin screens come then.
 - **Your own books are always on a shelf, never in hand**: Buy and Take from the Temple ask "Keep at", Take back asks "Put at",
   Give, Sell and Return ask "From" (only shelves with books). It starts on the last shelf used. Other people do hold books: that is what
-  they owe. Books left in hand by older entries show an In hand tab with "Put on a shelf".
+  they owe.
 - No push notifications (nobody else to notify).
 
 ## Problem
@@ -74,7 +74,7 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
 - Amount owed = value of books still owed.
 - The person and Temple pages show owed books as a book screen (below): With you / Yours tabs, then place tabs In hand,
   each person or shelf they went on to (no button), Sold (incl. gifted, lost; with the cash to pay or collect),
-  buttons under the list. Still held: holder sees Pay cash; lender has Take cash in the bar
+  buttons under the list. Still held: lender has Take cash in the bar
   (cash for books not marked sold saves the sale and the payment together). Sold: holder sees Pay, lender sees Collect cash.
   Books go back with Take back (onto a shelf).
 
