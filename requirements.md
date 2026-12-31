@@ -6,12 +6,11 @@ Separate from the Book Distribution app: own repo, own Supabase project, no shar
 
 ## First launch
 
-- Only Pannaga, Rajavel and Sneha use it (all admins): each records their own entries, so every entry involves the one recording it
-  (except books given or moved from a shelf, whoever owns them).
-  No approval flow. Any admin can switch to another admin's view from the account menu (remembered on that phone);
-  entries then record as that person.
-- Others are guests: a name only, tagged "Guest", as in Book Distribution. The round + on People adds a Person (guest)
-  or a Shelf (works like the Chaitanya Center, listed after people). Names are unique.
+- The stock is Pannaga's. Every admin who signs in works as Pannaga: same home screen, same entries, no switching of views.
+  The other admins are sign-ins only and appear nowhere in the app; the database notes whose account made each change.
+  Every entry involves Pannaga (except books given or moved from a shelf, whoever owns them). No approval flow.
+- Others are guests: a name only, listed under "Guests" on People. The round + on People adds a Person (guest)
+  or a Shelf (works like the Chaitanya Center). Names are unique.
 - Sign-in: Google, only the admins' accounts (Pannaga, Rajavel, Sneha) can read or write. People rows have an account
   link and an admin flag, so other logins later need no schema change: put the person's Google email on their guest row
   and their first sign-in links it, keeping all their entries. Sign-up requests, approval and the admin screens come then.
@@ -86,7 +85,8 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
   pile's person). Money from own books isn't tracked. Cash shows money rows, not books: Sold by me, one row per person who paid me, Paid to <person>;
   they add up to "To pay <person>". Tap a row for its entries. Bar: Sell books, Buy books.
 - **People**: a who-owes-whom map on top (money only, no shelves; in rows, whoever is owed above whoever owes them,
-  so arrows point up from payer to payee with ₹; only those with an arrow; your arrows in blue; tap a person to open them), then each person with "You need to pay ₹ · N books", "You need to get ₹ · N books", or All clear.
+  so arrows point up from payer to payee with ₹; only those with an arrow; your arrows in blue; tap a person to open them), then each person with "You need to pay ₹ · N books", "You need to get ₹ · N books", or All clear;
+  in three blocks: Sources (Temple and Subsidy), Shelves, Guests.
 - **Person** (volunteer): one page. "Need to pay A · ₹" and "Need to get from A · ₹", each only when not empty, then one book screen:
   **With you** (A's books you hold), **Yours** (your books A holds, wherever they went), then A's other piles (Own, Temple's…);
   history (collapsed). Bar: Take back and Take cash (only while A holds your books), Give books.

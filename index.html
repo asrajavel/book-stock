@@ -40,14 +40,13 @@ let PEOPLE = [], TEMPLE = null, SHELVES = new Set(), GUESTS = new Set(); // a gu
 const face = p => p == TEMPLE ? `<img src="temple.png" alt="">`
   : isShelf(p) || GUESTS.has(+p) ? `<img src="pics/${p}.png" alt="" data-i="${PEOPLE[p][0]}" onerror="this.replaceWith(this.dataset.i)">` : PEOPLE[p][0];
 const isShelf = p => SHELVES.has(+p);
-const TAG = p => GUESTS.has(+p) ? ` <span class="tag muted">Guest</span>` : isShelf(p) ? ` <span class="tag muted">Shelf</span>` : "";
 // Everyone's books sit in piles by whose they are (src): their own, the Temple's (only for whoever took them from the Temple),
 // or the volunteer who owns them. A book's owner is the volunteer who brought it in: their own, or taken from the Temple.
 // kind: lend (from gives to, out of from's pile src; from a volunteer's pile it is a pass: the new holder owes that owner),
 //       return (books back), pay (from pays to for sold books), add (to's own books), out (books from pile src leave: distributed, gifted, lost)
 let entries = []; // all entries, oldest first (a sold pay is loaded as its out plus the pay)
 // Google photo of the signed-in user, from the sign-in (as in Book Distribution: else the initial, also when Google refuses it).
-let photo = null, signedIn = null, ADMINS = []; // signedIn: who signed in; me: whose view (an admin can switch to the other admin)
+let photo = null, signedIn = null, OWNER = null; // signedIn: whose account; OWNER: whose stock this is (the first admin). Every admin works as the owner
 const acct = () => `<button class="round" data-act="who" aria-label="Account">${myFace()}</button>`;
 const myFace = () => photo && me == signedIn ? `<img src="${photo}" alt="" referrerpolicy="no-referrer" data-i="${PEOPLE[me][0]}" onerror="this.replaceWith(this.dataset.i)">` : PEOPLE[me][0];
 let me = null, tab = "me", person = null;
@@ -358,9 +357,11 @@ const VIEWS = {
     };
   },
   people() {
+    const fund = p => p == TEMPLE || PEOPLE[p] == "Subsidy"; // three blocks
+    const blocks = [["Sources", people().filter(fund)], ["Shelves", others().filter(isShelf)], ["Guests", people().filter(p => !fund(p))]].filter(([, b]) => b.length);
     return { html: `<div class="top"><h1>People</h1><button class="round add" data-act="addp" aria-label="Add person or shelf"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>${acct()}</div>
-      ${owesMap()}<ul class="list">${[...people(), ...others().filter(isShelf)].map(p => `<li><button class="row" data-person="${p}">
-      <span class="avatar${isShelf(p) ? " sq" : ""}">${face(p)}</span><div class="info"><div class="name">${PEOPLE[p]}${TAG(p)}</div><div class="sub">${owes(p)}</div></div></button></li>`).join("")}</ul>` };
+      ${owesMap()}${blocks.map(([title, b]) => `<h2 class="day">${title}</h2><ul class="list">${b.map(p => `<li><button class="row" data-person="${p}">
+      <span class="avatar${isShelf(p) ? " sq" : ""}">${face(p)}</span><div class="info"><div class="name">${PEOPLE[p]}</div><div class="sub">${owes(p)}</div></div></button></li>`).join("")}</ul>`).join("")}` };
   },
   person() {
     const P = PEOPLE[person], mine = owedBy(person, me), theirs = owedBy(me, person), temple = person == TEMPLE;
@@ -715,12 +716,8 @@ document.addEventListener("click", e => {
     go.onclick = async () => { go.disabled = true; if (!await save(sb.rpc("delete_entry", { p_entry: id }), () => { unmodal(d); return "Deleted"; }, go)) go.disabled = false; };
     return;
   } else if (t.dataset.act == "who") {
-    const others = ADMINS.includes(signedIn) ? ADMINS.filter(a => a != me) : [];
-    const m = modal(`<h3>${PEOPLE[me]}</h3>${others.map(a => `<button class="btn soft" data-as="${a}">Switch to ${PEOPLE[a]}</button>`).join("")}
+    modal(`<h3>${PEOPLE[me]}</h3>
       <div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn soft" data-signout>Sign out</button></div>`);
-    m.querySelectorAll("[data-as]").forEach(b => b.onclick = () => {
-      me = +b.dataset.as; localStorage.as = me; tab = "me"; person = null; unmodal(m); render();
-    });
     return;
   } else if (t.dataset.act == "addp") {
     const m = modal(`<h3>Add</h3><div class="seg" role="group"><button data-k="guest" aria-pressed="true">Person</button><button data-k="shelf" aria-pressed="false">Shelf</button></div>
@@ -765,16 +762,18 @@ async function load() {
   };
   const [p, rows] = await Promise.all([sb.from("people").select("id, kind, name, is_admin"), allEntries()]);
   if (p.error) throw p.error;
-  PEOPLE = []; SHELVES = new Set(); GUESTS = new Set(); ADMINS = [];
+  PEOPLE = []; SHELVES = new Set(); GUESTS = new Set();
+  const admins = p.data.filter(r => r.is_admin).map(r => r.id);
+  OWNER = Math.min(...admins);
   for (const r of p.data) {
+    if (r.is_admin && r.id != OWNER) continue; // only a sign-in, not a person in the app
     PEOPLE[r.id] = r.name;
-    if (r.is_admin) ADMINS.push(r.id);
     if (r.kind == "temple") TEMPLE = r.id;
     if (r.kind == "shelf") SHELVES.add(r.id);
     if (r.kind == "person" && !r.is_admin) GUESTS.add(r.id);
   }
   entries = rows.flatMap(r => {
-    const x = { id: r.id, kind: r.kind, from: r.from_id, to: r.to_id, src: r.src_id, sub: r.sub_id, by: r.recorded_by, date: r.at,
+    const x = { id: r.id, kind: r.kind, from: r.from_id, to: r.to_id, src: r.src_id, sub: r.sub_id, by: admins.includes(r.recorded_by) ? OWNER : r.recorded_by, date: r.at,
       lines: Object.fromEntries(r.entry_lines.map(l => [l.book_id, l.qty])) };
     // via: the shelf your books came from (sold, returned to the Temple) or went to (bought, taken from the Temple). Replayed as
     // two steps, so balances work as before; the step to or from the shelf is hidden (hid).
@@ -848,11 +847,11 @@ async function boot() {
   if (error) throw error;
   if (!data[0]) return screen(`<h1>No access</h1><p class="muted" style="text-align:center;margin:0">Ask Rajavel for access.</p>
     <div class="form"><button class="btn" onclick="location.reload()">Refresh</button><button class="link" data-signout>Sign out</button></div>`);
-  me = signedIn = data[0].id;
+  signedIn = data[0].id;
   const pic = session.user.user_metadata?.avatar_url;
   if (/^https:\/\/lh3\.googleusercontent\.com\/[^"<>]*$/.test(pic || "")) photo = pic; // only a Google photo address
   await load();
-  if (data[0].is_admin && ADMINS.includes(+localStorage.as)) me = +localStorage.as; // last view chosen
+  me = data[0].is_admin ? OWNER : signedIn;
   let at = {}; try { at = JSON.parse(sessionStorage.getItem("at") || "{}"); } catch {}
   if (at.me === me && ["me", "people", "history"].includes(at.tab) && (at.person == null || PEOPLE[at.person] != null))
     ({ tab, person, subs = [], histOpen = false, vpile, vplace, vlang } = at);
