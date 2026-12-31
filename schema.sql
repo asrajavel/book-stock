@@ -1,4 +1,4 @@
--- Book Stock: Supabase schema. Live on project kbpzpwopkfhdbinlyzll (migrations book_stock_schema, book_stock_people_name_plain, book_stock_shelf_sub_pile); books loaded from books.js.
+-- Book Stock: Supabase schema. Live on project kbpzpwopkfhdbinlyzll (migrations book_stock_schema, book_stock_people_name_plain, book_stock_shelf_sub_pile, book_stock_straight_from_shelf); books loaded from books.js.
 -- First launch: the admins (Pannaga, Rajavel, Sneha) sign in. Their people rows are created with their Google emails and is_admin;
 -- my_person() links each to its account on first sign-in. Anyone else is a guest (name only) or a shelf.
 -- Advisors: "security definer function executable by authenticated" is intended (the four rpc functions are the
@@ -58,9 +58,12 @@ create table entries (
   at           timestamptz not null default now(),                  -- entry date is at::date (no date picker)
   recorded_by  bigint not null references people,
   edited_at    timestamptz,                                         -- last edit, null if never
+  shelf_id     bigint references people,                            -- the shelf the books came straight from (out, return to the Temple)
+                                                                    -- or went straight to (add, lend from the Temple); null: none
   check (from_id is distinct from to_id),
   check (sold = false or kind = 'pay'),
-  check (sub_id is null or kind in ('lend', 'return')),
+  constraint entries_sub_check   check (sub_id is null or kind in ('lend', 'return') or shelf_id is not null),
+  constraint entries_shelf_check check (shelf_id is null or kind in ('add', 'lend', 'return', 'out')),
   check (kind <> 'lend' or src_id <> to_id),                          -- giving someone their own books back is a return
   check (case kind
     when 'add'    then from_id is null and to_id is not null and src_id is null
@@ -199,6 +202,46 @@ begin
   return v_entry;
 end $$;
 
+-- Saves everything picked on one screen, all or nothing. p_list: [{kind, from, to, src, sub, shelf, sold, lines}, ...].
+-- shelf: books sold or returned to the Temple straight from a shelf, or bought or taken from the Temple straight onto one. The app
+-- replays such an entry as two steps (off or onto the shelf, then the entry itself). sub: selling another owner's books, their pile there.
+create function public.save_entries(p_list jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  e jsonb;
+  v_id bigint;
+  v_shelf bigint;
+  v_sub bigint;
+  k_from text;
+  k_to text;
+  k_src text;
+begin
+  if not private.is_admin() then raise exception 'Only the admin can record entries'; end if;
+  if jsonb_typeof(p_list) is distinct from 'array' or jsonb_array_length(p_list) = 0 then raise exception 'No books'; end if;
+  for e in select l.value from jsonb_array_elements(p_list) with ordinality l order by l.ordinality loop
+    v_shelf := (e ->> 'shelf')::bigint;
+    v_sub := (e ->> 'sub')::bigint;
+    if v_shelf is not null then
+      k_from := (select kind from public.people where id = (e ->> 'from')::bigint);
+      k_to   := (select kind from public.people where id = (e ->> 'to')::bigint);
+      k_src  := (select kind from public.people where id = (e ->> 'src')::bigint);
+      if (select kind from public.people where id = v_shelf) is distinct from 'shelf' or not coalesce(case e ->> 'kind'
+        when 'add'    then true
+        when 'lend'   then k_from = 'temple'
+        when 'return' then k_from = 'person' and k_to = 'temple'
+        when 'out'    then true
+      end, false) then raise exception 'Not a valid entry'; end if;
+      if v_sub is not null and not coalesce(e ->> 'kind' = 'out' and k_src = 'person' and e ->> 'src' <> e ->> 'from'
+        and (v_sub = (e ->> 'src')::bigint or (select kind from public.people where id = v_sub) = 'temple'), false)
+      then raise exception 'Not a valid pile'; end if;
+    end if;
+    v_id := public.save_entry(p_kind => e ->> 'kind', p_from => (e ->> 'from')::bigint, p_to => (e ->> 'to')::bigint,
+      p_src => (e ->> 'src')::bigint, p_sold => coalesce((e ->> 'sold')::boolean, false), p_lines => e -> 'lines',
+      p_sub => case when v_shelf is null then v_sub end);
+    if v_shelf is not null then update public.entries set shelf_id = v_shelf, sub_id = v_sub where id = v_id; end if;
+  end loop;
+end $$;
+
 create function public.delete_entry(p_entry bigint) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -236,7 +279,7 @@ grant usage on schema private to authenticated;
 grant execute on function private.me(), private.is_admin() to authenticated;
 grant execute on function public.my_person(), public.add_person(text, text),
                           public.save_entry(text, bigint, bigint, bigint, boolean, jsonb, bigint, bigint),
-                          public.delete_entry(bigint) to authenticated;
+                          public.save_entries(jsonb), public.delete_entry(bigint) to authenticated;
 
 -- Starting rows (books are loaded separately from books.js / the Book Distribution backup) ---------
 

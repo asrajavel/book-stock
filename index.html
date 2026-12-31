@@ -148,8 +148,7 @@ function loanPlaces(holder, lender) {
   const iHold = holder == me;
   const acts = (...b) => `<div class="acts">${b.map(([act, label]) => `<button class="btn soft" data-act="${act}">${label}</button>`).join("")}</div>`;
   return [
-    // Books go back with Give / Take books (their own pile saves as a return); the Temple takes no Give, so it keeps Return books.
-    ["hand", "In hand", held, "", iHold ? acts(...(lender == TEMPLE ? [["return", "Return books"]] : []), ["paycash", "Pay cash"]) : ""],
+    ["hand", "In hand", held, "", iHold ? acts(["paycash", "Pay cash"]) : ""],
     ...Object.keys(on).sort((a, b) => isShelf(b) - isShelf(a) || a - b).map(c => ["c" + c, PEOPLE[c], on[c]]),
     ["sold", "Sold", sold, `<p class="owe">${iHold ? "Cash to pay" : "Cash to collect"} · ${rs(value(sold))}</p>`, iHold ? acts(["pay", "Pay"]) : acts(["collect", "Collect cash"])],
   ].filter(([, , o]) => count(o));
@@ -164,6 +163,8 @@ function phrase(e) {
   if (isShelf(e.from) || isShelf(e.to)) {
     const whose = e.src == me ? "yours" : e.src == e.from ? "own books" : `${P(e.src)}'s`, sh = P(isShelf(e.to) ? e.to : e.from);
     if (e.kind == "lend" && isShelf(e.from) && isShelf(e.to)) return `Moved ${e.src == me ? "yours" : `${P(e.src)}'s`} from ${P(e.from)} to ${P(e.to)}`;
+    if (e.kind == "lend" && isShelf(e.from) && e.to != me && (e.src == me || e.by == me)) return `Gave ${P(e.to)}${e.src == me ? "" : ` (${P(e.src)}'s)`}`;
+    if (e.kind == "lend" && isShelf(e.to) && e.from != me && e.src == me) return `Took back from ${P(e.from)}`;
     if (e.kind == "lend" && isShelf(e.to)) return e.from == me ? `Put at ${sh}` + (e.src != me ? ` (${P(e.src)}'s)` : "") : `${P(e.from)} put ${whose} at ${sh}`;
     if (e.kind == "lend") return e.to == me ? `Took ${whose} from ${sh}` : `${P(e.to)} took ${whose} from ${sh}`;
     if (e.kind == "return") return e.to == me ? `Took back from ${sh}` : `${P(e.to)} took back from ${sh}`;
@@ -179,11 +180,13 @@ function phrase(e) {
     out: e.from == me ? "Sold" + whose : `${P(e.from)} sold ${e.src == me ? "yours" : e.src == e.from ? "own books" : `${P(e.src)}'s`}`,
   }[e.kind];
 }
+// The shelf an entry used, shown after its book count (a move names both in its title).
+const atOf = e => { const s = e.via ?? (isShelf(e.from) && isShelf(e.to) ? null : isShelf(e.from) ? e.from : isShelf(e.to) ? e.to : null); return s && !phrase(e).includes(PEOPLE[s]) ? ` · ${PEOPLE[s]}` : ""; };
 // Collapsed history for Person and Center pages (the History tab shows it open)
 const hist = list => `<details class="hist"${histOpen ? " open" : ""}><summary><h2>History · ${list.length}</h2></summary>${historyList(list)}</details>`;
 // One look for entries everywhere (History, a person's or shelf's history, a Cash row): short rows under date headings, no
 // book names; a tap opens the whole entry. lines: the part of the entry that counts here (a payment can cover two piles).
-const entryLine = (e, lines = e.lines) => `<div class="info"><div class="name">${phrase(e)}</div><div class="sub num">${nb(count(lines))}</div></div><div class="end"><strong class="num">${rs(value(lines))}</strong></div>`;
+const entryLine = (e, lines = e.lines) => `<div class="info"><div class="name">${phrase(e)}</div><div class="sub num">${nb(count(lines))}${atOf(e)}</div></div><div class="end"><strong class="num">${rs(value(lines))}</strong></div>`;
 function entryList(list) { // [[entry, lines]], oldest first
   const days = [];
   for (const [e, lines] of list.slice().reverse()) {
@@ -196,7 +199,7 @@ function entryList(list) { // [[entry, lines]], oldest first
 const TRASH = `<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>`;
 const historyList = list => entryList(list.map(e => [e]));
 const BACK = `<button class="round" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>`;
-const findEntry = u => entries.find(e => e.id == u.id && e.kind == u.kind);
+const findEntry = u => entries.find(e => e.id == u.id && e.kind == u.kind && !e.hid);
 const cashOf = ([h, s, by]) => byWho(h, s)[by];
 
 // Who-owes-whom map: money only, in rows. Whoever is owed sits above whoever owes them, so arrows point up.
@@ -320,7 +323,7 @@ function stockGroups(h) {
   const st = S(), hold = st.hold[h] || {};
   const groups = PEOPLE.map((_, s) => [s]).filter(([s]) => !isShelf(s)).sort(ownFirst(h)).map(([s]) => {
     const sold = s == h ? {} : soldOf(h, s);
-    return ["p" + s, pileName(h, s), [["hand", "In hand", hold[s] || {}],
+    return ["p" + s, pileName(h, s), [["hand", "In hand", hold[s] || {}, "", h == me ? `<div class="acts"><button class="btn soft" data-act="put">Put on a shelf</button></div>` : ""],
       ...[...SHELVES].map(sh => ["s" + sh, PEOPLE[sh], atShelf(st, sh, h)[s] || {}]),
       ["sold", "Cash", sold, `<p class="owe">To pay ${who(s)} · ${rs(value(sold))}</p>`, "", count(sold) ? cashRows(h, s, value(sold)) : ""]].filter(([, , o]) => nz(o).length)];
   }).filter(([, , places]) => places.length);
@@ -334,7 +337,7 @@ const VIEWS = {
     const few = nz(lines).length <= 8, L = few ? null : langs([lines]);
     return {
       html: `<div class="top">${BACK}<h1>${phrase(e)}</h1></div>
-        <p class="muted esub num">${day(e.date)} · ${nb(count(lines))} · ${rs(value(lines))}</p>
+        <p class="muted esub num">${day(e.date)} · ${nb(count(lines))} · ${rs(value(lines))}${atOf(e)}</p>
         ${few ? bookList(lines) : L.row + bookList(L.only(lines))}`,
       bar: `<button class="btn del wide" data-del="${e.id}">${TRASH}Delete entry</button>`,
     };
@@ -372,10 +375,10 @@ const VIEWS = {
         ${count(mine) ? `<p class="owe due">Need to pay ${P} · ${rs(value(mine))}</p>` : ""}
         ${count(theirs) ? `<p class="owe">Need to get from ${P} · ${rs(value(theirs))}</p>` : ""}
         ${groups.length ? pilesHtml(groups) : `<p class="empty">All clear</p>`}
-        ${hist(entries.filter(e => (e.from == me && e.to == person) || (e.from == person && e.to == me)
+        ${hist(entries.filter(e => !e.hid).filter(e => (e.from == me && e.to == person) || (e.from == person && e.to == me)
           || (e.kind == "lend" || e.kind == "out") && ((e.src == me && (e.from == person || e.to == person)) || (e.src == person && (e.from == me || e.to == me)))))}`,
-      bar: temple ? `<button class="btn wide" data-act="take">Take books</button>`
-        : `<button class="btn soft wide" data-act="take">Take books</button>${count(heldOf(person, me)) ? `<button class="btn soft wide" data-act="takecash">Take cash</button>` : ""}<button class="btn wide" data-act="give">Give books</button>`,
+      bar: temple ? `${fromShelves(o => o.src == me && o.sub == TEMPLE).length ? `<button class="btn soft wide" data-act="return">Return books</button>` : ""}<button class="btn wide" data-act="take">Take books</button>`
+        : `${count(heldOf(person, me)) ? `<button class="btn soft wide" data-act="back">Take back</button><button class="btn soft wide" data-act="takecash">Take cash</button>` : ""}<button class="btn wide" data-act="give">Give books</button>`,
     };
   },
   center() {
@@ -386,12 +389,12 @@ const VIEWS = {
     return {
       html: `<div class="top"><button class="round" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>${PEOPLE[person]}</h1></div>
         ${pilesHtml(here, true)}
-        ${hist(entries.filter(e => e.from == person || e.to == person))}`,
-      bar: `<button class="btn soft wide" data-act="take">Take books</button><button class="btn wide" data-act="give">Put books</button>`,
+        ${hist(entries.filter(e => !e.hid && (e.from == person || e.to == person || e.via == person)))}`,
+      bar: here.length ? `<button class="btn wide" data-act="move">Move books</button>` : "",
     };
   },
   history() {
-    return { html: `<div class="top"><h1>History</h1>${acct()}</div>${historyList(entries.filter(e => e.from == me || e.to == me || ((e.kind == "lend" || e.kind == "out") && e.src == me) || (e.by == me && isShelf(e.from))))}` };
+    return { html: `<div class="top"><h1>History</h1>${acct()}</div>${historyList(entries.filter(e => !e.hid).filter(e => e.from == me || e.to == me || ((e.kind == "lend" || e.kind == "out") && e.src == me) || (e.by == me && isShelf(e.from))))}` };
   },
 };
 
@@ -402,17 +405,22 @@ const piles = holder => holder == TEMPLE ? [{ src: TEMPLE, label: "", limits: AL
   : Object.entries(S().hold[holder] || {}).filter(([, o]) => pos(o).length).sort(pileOrder(holder))
     .map(([src, o]) => ({ src: +src, label: pileName(holder, +src), limits: o }));
 const one = limits => [{ limits }];
+// Every pile on every shelf (at: the shelf), for Give, Sell, Move and Return.
+const fromShelves = (keep = () => true) => [...SHELVES].flatMap(at => piles(at).map(o => ({ ...o, at }))).filter(keep);
 // Each action: picker title, options (piles to choose from) and the entry it saves. Return: books still held; Pay: books sold.
 const ACTS = {
-  give: () => [isShelf(person) ? `Put at ${PEOPLE[person]}` : `Give ${PEOPLE[person]}`, piles(me), { kind: "lend", from: me, to: person }],
-  take: () => [isShelf(person) ? `Take from ${PEOPLE[person]}` : `Take from ${PEOPLE[person]}`, piles(person), { kind: "lend", from: person, to: me }],
-  return: () => [`Return to ${PEOPLE[person]}`, one(heldOf(me, person)), { kind: "return", from: me, to: person }],
+  give: () => [`Give ${PEOPLE[person]}`, fromShelves(), o => ({ kind: "lend", from: o.at, to: person, src: o.src, sub: o.sub }), "", { label: "From" }],
+  move: () => ["Move books", fromShelves(o => o.at == person), (o, at) => ({ kind: "lend", from: person, to: at, src: o.src, sub: o.sub }), "", { label: "Move to", list: [...SHELVES].filter(s => s != person) }],
+  put: () => ["Put on a shelf", piles(me), (o, at) => ({ kind: "lend", from: me, to: at, src: o.src }), "", { label: "Put at", list: [...SHELVES] }],
+  take: () => ["Take from Temple", piles(TEMPLE), (o, at) => ({ kind: "lend", from: TEMPLE, to: me, src: TEMPLE, via: at }), "", { label: "Keep at", list: [...SHELVES] }],
+  back: () => [`Take back from ${PEOPLE[person]}`, one(heldOf(person, me)), (o, at) => ({ kind: "lend", from: person, to: at, src: me }), "", { label: "Put at", list: [...SHELVES] }],
+  return: () => ["Return to Temple", fromShelves(o => o.src == me && o.sub == TEMPLE), o => ({ kind: "return", from: me, to: TEMPLE, via: o.at }), "", { label: "From" }],
   pay: () => [`Pay ${PEOPLE[person]}`, one(soldOf(me, person)), { kind: "pay", from: me, to: person }],
   paycash: () => [`Pay ${PEOPLE[person]}`, one(heldOf(me, person)), { kind: "pay", from: me, to: person, sell: true }],
   takecash: () => [`Take cash from ${PEOPLE[person]}`, one(heldOf(person, me)), { kind: "pay", from: person, to: me, sell: true }],
   collect: () => [`Collect cash from ${PEOPLE[person]}`, one(soldOf(person, me)), { kind: "pay", from: person, to: me }],
-  add: () => ["Buy books", one(ALL()), { kind: "add", to: me }, "These are books you already own or bought prepaid. These are NOT books purchased on LOAN."],
-  out: () => ["Sell books", piles(me), { kind: "out", from: me }, "Books that are sold to public or lost."],
+  add: () => ["Buy books", one(ALL()), (o, at) => ({ kind: "add", to: me, via: at }), "These are books you already own or bought prepaid. These are NOT books purchased on LOAN.", { label: "Keep at", list: [...SHELVES] }],
+  out: () => ["Sell books", fromShelves(), o => ({ kind: "out", from: me, src: o.src == me ? o.sub : o.src, sub: o.src == me ? null : o.sub, via: o.at }), "Books that are sold to public or lost.", { label: "From" }],
 };
 
 let lastTi = -1;
@@ -532,17 +540,19 @@ function matches(name, q) {
 const SEARCH = `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>`;
 
 function picker(act) {
-  const [title, opts, entry, note] = ACTS[act]();
-  // Taking from a shelf: who took (me first, then every other person), or another shelf they moved to; the entry names it.
-  const takers = act == "take" && isShelf(person) ? [me, ...people().filter(p => p != TEMPLE), ...[...SHELVES].filter(s => s != person)] : [];
+  const [title, opts, entry, note, place] = ACTS[act]();
+  // The shelf: where the books come from (its piles are listed; only shelves with books) or go to. Starts on the last one used.
+  const shelves = place ? place.list || [...new Set(opts.map(o => o.at))] : [], from = place && !place.list;
+  let at = shelves.includes(+localStorage.shelf) ? +localStorage.shelf : shelves[0];
+  const cur = () => from ? opts.filter(o => o.at == at) : opts;
   const qs = opts.map(() => ({})); // each pile keeps its own counts when switching tabs
-  let opt = opts[0], q = qs[0] || {}, lang = null, find = "", more = false, seen = {};
+  let opt = cur()[0], q = qs[opts.indexOf(opt)] || {}, lang = null, find = "", more = false, seen = {};
   // A full screen over the current one: back arrow (or the phone's back) leaves it, asking first if books are picked.
   const m = $(".app");
   picking = true;
   $("#view").innerHTML = `<div class="top"><button class="round" data-x aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>${title}</h1></div>
     ${note ? `<p class="muted note">${note}</p>` : ""}
-    <div class="pickhead">${takers.length ? `<label class="field"><span class="muted" style="white-space:nowrap">Taken by</span><select class="who">${takers.map(p => `<option value="${p}">${p == me ? "Me" : isShelf(p) ? `Moved to ${PEOPLE[p]}` : PEOPLE[p]}</option>`).join("")}</select></label>` : ""}
+    <div class="pickhead">${shelves.length ? `<label class="field"><span class="muted" style="white-space:nowrap">${place.label}</span><select class="who">${shelves.map(s => `<option value="${s}"${s == at ? " selected" : ""}>${PEOPLE[s]}</option>`).join("")}</select></label>` : ""}
     <div class="piles"></div>
     <label class="field" aria-label="Search books">${SEARCH}<input type="search" placeholder="Search books"></label>
     <div class="chips" role="group" aria-label="Books"><i class="cind" aria-hidden="true"></i></div></div>
@@ -561,9 +571,9 @@ function picker(act) {
   m.querySelector("#view [data-x]").onclick = leave;
   const all = () => pos(opt ? opt.limits : {}).map(([id]) => B(id));
   const sum = () => {
-    m.querySelector("#pv").textContent = nb(count(q));
-    m.querySelector("#pva").textContent = rs(value(q));
-    m.querySelector("[data-ok]").disabled = !count(q);
+    m.querySelector("#pv").textContent = nb(qs.reduce((t, x) => t + count(x), 0)); // every pile and shelf picked from
+    m.querySelector("#pva").textContent = rs(qs.reduce((t, x) => t + value(x), 0));
+    m.querySelector("[data-ok]").disabled = !qs.some(count);
   };
   const row = b => {
     const n = q[b.id] || 0, max = opt.limits[b.id];
@@ -594,7 +604,7 @@ function picker(act) {
     const main = here.filter(b => b.kind != "rare"), rare = here.filter(b => b.kind == "rare");
     const ul = bs => bs.length ? `<ul class="list pick">${bs.map(row).join("")}</ul>` : "";
     let html;
-    if (!here.length) html = `<ul class="list pick"><li class="empty">${opt ? "No book found" : act == "give" || act == "out" ? "No books in hand" : "No books"}</li></ul>`;
+    if (!here.length) html = `<ul class="list pick"><li class="empty">${opt ? "No book found" : from ? "No books on any shelf" : "No books"}</li></ul>`;
     else if (!whole || find || !rare.length) html = ul([...main, ...rare]);
     else {
       const kept = rare.filter(b => q[b.id] || seen[b.id]); // folded, books already entered stay listed
@@ -606,21 +616,26 @@ function picker(act) {
   };
   const fill = () => { chips(); list(); sum(); };
   fill();
-  if (takers.length) m.querySelector(".who").onchange = e => entry.to = +e.target.value;
   // Whose books: one tab per pile; on a shelf two rows, the owner ("Pannaga's") then that owner's Own / Temple's
   // (the second row left out when the owner has only Own there).
   const shelf = opts[0]?.sub != null;
+  const all0 = opts;
   const tabRow = items => `<div class="seg" role="group">${items.map(([k, v, label, n, on]) => `<button data-${k}="${v}" aria-pressed="${on}"><span>${label}</span>${num(n)}</button>`).join("")}</div>`;
   const drawPiles = () => {
-    const owners = [...new Set(opts.map(o => o.src))], mine = opts.map((o, i) => [o, i]).filter(([o]) => o.src == opt.src);
-    m.querySelector(".piles").innerHTML = !shelf ? (opts.length > 1 ? tabRow(opts.map((o, i) => ["o", i, o.label, o.limits && count(o.limits), o == opt])) : "")
+    const opts = cur(), idx = o => all0.indexOf(o);
+    const owners = [...new Set(opts.map(o => o.src))], mine = opts.map(o => [o, idx(o)]).filter(([o]) => o.src == opt.src);
+    m.querySelector(".piles").innerHTML = !shelf ? (opts.length > 1 ? tabRow(opts.map(o => ["o", idx(o), o.label, o.limits && count(o.limits), o == opt])) : "")
       : tabRow(owners.map(s => ["own", s, PEOPLE[s] + "'s", opts.filter(o => o.src == s).reduce((t, o) => t + count(o.limits), 0), s == opt.src]))
         + (mine.length == 1 && mine[0][0].sub != TEMPLE ? "" : tabRow(mine.map(([o, i]) => ["o", i, o.sub == TEMPLE ? "Temple's" : "Own", count(o.limits), o == opt])));
   };
   drawPiles();
+  if (shelves.length) m.querySelector(".who").onchange = e => {
+    at = localStorage.shelf = +e.target.value;
+    if (from) { opt = cur()[0]; q = qs[opts.indexOf(opt)]; seen = {}; more = false; drawPiles(); fill(); }
+  };
   m.querySelector(".piles").addEventListener("click", e => {
     const b = e.target.closest("[data-o],[data-own]"); if (!b) return;
-    const i = b.dataset.o != null ? +b.dataset.o : opts.findIndex(o => o.src == +b.dataset.own);
+    const i = b.dataset.o != null ? +b.dataset.o : opts.findIndex(o => cur().includes(o) && o.src == +b.dataset.own);
     opt = opts[i]; q = qs[i]; seen = {}; more = false;
     drawPiles(); fill();
   });
@@ -659,11 +674,13 @@ function picker(act) {
     return q[id] || 0;
   };
   m.querySelector("[data-ok]").onclick = async ev => {
-    const e = { ...entry, ...(opt.src != null && { src: opt.src }), ...(opt.sub != null && { sub: opt.sub }), date: today(), lines: Object.fromEntries(pos(q)) };
-    if (e.kind == "lend" && e.src == e.to) { e.kind = "return"; delete e.src; } // giving someone their own books back is a return
+    const list = opts.flatMap((o, i) => count(qs[i]) ? [{ ...(typeof entry == "function" ? entry(o, at) : entry), lines: Object.fromEntries(pos(qs[i])) }] : []);
+    for (const e of list) if (e.kind == "lend" && e.src == e.to) { e.kind = "return"; delete e.src; } // giving someone their own books back is a return
+    const e = { ...list[0], by: me, lines: sumOf(list.map(x => x.lines)) };
+    if (place) localStorage.shelf = at;
     ev.target.disabled = true;
-    const ok = await save(sb.rpc("save_entry", { p_kind: e.kind, p_from: e.from ?? null, p_to: e.to ?? null, p_src: e.src ?? null, p_sub: e.sub ?? null,
-      p_sold: !!e.sell, p_lines: pos(e.lines).map(([id, n]) => ({ book_id: +id, qty: n })) }), // sell: sold and paid in one entry
+    const ok = await save(sb.rpc("save_entries", { p_list: list.map(({ kind, from, to, src, sub, via, sell, lines }) => // sell: sold and paid in one entry
+      ({ kind, from, to, src, sub, shelf: via, sold: !!sell, lines: pos(lines).map(([id, n]) => ({ book_id: +id, qty: n })) })) }),
       () => { close(); return `${phrase(e)} · ${nb(count(e.lines))} · ${rs(value(e.lines))}`; }, ev.target);
     if (!ok) ev.target.disabled = false;
   };
@@ -683,7 +700,7 @@ document.addEventListener("click", e => {
   } else if (t.dataset.entry) return openSub({ id: +t.dataset.entry, kind: t.dataset.kind, of: subs.at(-1)?.cash });
   else if (t.hasAttribute("data-back")) return backAct()?.();
   else if (t.dataset.del) { // delete an entry (to fix a mistake: delete it, then enter it again)
-    const id = +t.dataset.del, rows = entries.filter(x => x.id == id); // a Pay cash entry shows as its sale and its payment
+    const id = +t.dataset.del, rows = entries.filter(x => x.id == id && !x.hid); // a Pay cash entry shows as its sale and its payment
     if (below(entries.filter(x => x.id != id)) > below(entries)) return modal(`<h3>Can't delete</h3>
       <p class="muted">Some of these books were given or sold later. Delete those entries first.</p><button class="btn soft" data-x>OK</button>`);
     const d = modal(`<h3>Delete entry?</h3><ul class="list">${rows.map(x => `<li class="row">${entryLine(x)}</li>`).join("")}</ul>
@@ -733,7 +750,7 @@ async function load() {
   const allEntries = async () => { // PostgREST returns at most 1000 rows a request: page until a short page
     const rows = [];
     for (let at = 0; ; at += 1000) {
-      const { data, error } = await sb.from("entries").select("id, kind, from_id, to_id, src_id, sub_id, sold, at, recorded_by, entry_lines(book_id, qty)")
+      const { data, error } = await sb.from("entries").select("id, kind, from_id, to_id, src_id, sub_id, shelf_id, sold, at, recorded_by, entry_lines(book_id, qty)")
         .order("at").order("id").range(at, at + 999);
       if (error) throw error;
       rows.push(...data);
@@ -753,6 +770,16 @@ async function load() {
   entries = rows.flatMap(r => {
     const x = { id: r.id, kind: r.kind, from: r.from_id, to: r.to_id, src: r.src_id, sub: r.sub_id, by: r.recorded_by, date: r.at,
       lines: Object.fromEntries(r.entry_lines.map(l => [l.book_id, l.qty])) };
+    // via: the shelf your books came from (sold, returned to the Temple) or went to (bought, taken from the Temple). Replayed as
+    // two steps, so balances work as before; the step to or from the shelf is hidden (hid).
+    if (r.shelf_id) {
+      x.via = r.shelf_id;
+      const h = { ...x, hid: true };
+      if (x.kind == "out") return [x.src == x.from || x.src == TEMPLE ? { ...h, kind: "return", from: x.via, to: x.from, src: null, sub: x.src }
+        : { ...h, kind: "lend", from: x.via, to: x.from }, { ...x, sub: null }];
+      if (x.kind == "return") return [{ ...h, from: x.via, to: x.from, sub: x.to }, x];
+      return [x, { ...h, kind: "lend", from: x.to, to: x.via, src: x.kind == "add" ? x.to : x.from }];
+    }
     return r.sold ? [{ ...x, kind: "out", src: r.to_id, to: null }, x] : [x]; // sold, then paid
   });
 }

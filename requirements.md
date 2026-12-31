@@ -7,7 +7,7 @@ Separate from the Book Distribution app: own repo, own Supabase project, no shar
 ## First launch
 
 - Only Pannaga, Rajavel and Sneha use it (all admins): each records their own entries, so every entry involves the one recording it
-  (except Take books from a shelf, which can name anyone as the taker).
+  (except books given or moved from a shelf, whoever owns them).
   No approval flow. Any admin can switch to another admin's view from the account menu (remembered on that phone);
   entries then record as that person.
 - Others are guests: a name only, tagged "Guest", as in Book Distribution. The round + on People adds a Person (guest)
@@ -15,8 +15,9 @@ Separate from the Book Distribution app: own repo, own Supabase project, no shar
 - Sign-in: Google, only the admins' accounts (Pannaga, Rajavel, Sneha) can read or write. People rows have an account
   link and an admin flag, so other logins later need no schema change: put the person's Google email on their guest row
   and their first sign-in links it, keeping all their entries. Sign-up requests, approval and the admin screens come then.
-- His current stock goes in with the normal buttons, dated the start day: own books with Buy books,
-  Temple books on credit with Take from the Temple, his books others hold with Give.
+- **Your own books are always on a shelf, never in hand**: Buy and Take from the Temple ask "Keep at", Take back asks "Put at",
+  Give, Sell and Return ask "From" (only shelves with books). It starts on the last shelf used. Other people do hold books: that is what
+  they owe. Books left in hand by older entries show an In hand tab with "Put on a shelf".
 - No push notifications (nobody else to notify).
 
 ## Problem
@@ -30,8 +31,9 @@ either with the same books or their price. Everyone must see what they hold, wha
 - People, plus the Temple as one party (shown with the ISKCON lotus; no login; volunteers enter their own Temple pickups, returns and payments).
 - **Chaitanya Center**: a shelf, no login. Anyone can put their books there; they stay theirs (by owner, like piles).
   It never owes anything of its own. Any volunteer records what happens there:
-  - Put books: still the owner's (and, for Temple's books, still owed to the Temple by whoever took them).
-  - Take books: taking someone else's books means you owe that owner; taking your own back is a return.
+  - Books put there are still the owner's (and, for Temple's books, still owed to the Temple by whoever took them).
+  - Giving someone else's books from there means the receiver owes that owner; giving the owner their own is a return.
+    Selling them means you owe that owner.
 
 ## Piles (whose books)
 
@@ -73,37 +75,37 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
 - Amount owed = value of books still owed.
 - The person and Temple pages show owed books as a book screen (below): With you / Yours tabs, then place tabs In hand,
   each person or shelf they went on to (no button), Sold (incl. gifted, lost; with the cash to pay or collect),
-  buttons under the list. Still held: holder sees Pay cash (Temple: also Return books); lender has Take cash in the bar
+  buttons under the list. Still held: holder sees Pay cash; lender has Take cash in the bar
   (cash for books not marked sold saves the sale and the payment together). Sold: holder sees Pay, lender sees Collect cash.
-  Books go back with Give / Take books: picking the other side's own pile saves a return.
+  Books go back with Take back (onto a shelf).
 
 ## Screens
 
 - **Stock**: Need to pay ₹, Need to get ₹;
-  then my books as on every book screen (below): per pile, In hand, at each shelf, and Cash (still owed to that
+  then my books as on every book screen (below): per pile, at each shelf, and Cash (still owed to that
   pile's person). Money from own books isn't tracked. Cash shows money rows, not books: Sold by me, one row per person who paid me, Paid to <person>;
   they add up to "To pay <person>". Tap a row for its entries. Bar: Sell books, Buy books.
 - **People**: a who-owes-whom map on top (money only, no shelves; in rows, whoever is owed above whoever owes them,
   so arrows point up from payer to payee with ₹; only those with an arrow; your arrows in blue; tap a person to open them), then each person with "You need to pay ₹ · N books", "You need to get ₹ · N books", or All clear.
 - **Person** (volunteer): one page. "Need to pay A · ₹" and "Need to get from A · ₹", each only when not empty, then one book screen:
   **With you** (A's books you hold), **Yours** (your books A holds, wherever they went), then A's other piles (Own, Temple's…);
-  history (collapsed). Bar: Take books, Take cash (only while A holds your books), Give books.
-- **Temple page**: "Need to pay Temple · ₹", then the owed books by place (Return / Pay), history (collapsed). Bar: Take books.
+  history (collapsed). Bar: Take back and Take cash (only while A holds your books), Give books.
+- **Temple page**: "Need to pay Temple · ₹", then the owed books by place (Pay), history (collapsed). Bar: Return books (while a shelf has some), Take books.
 - **Pickers** (Buy, Give, Take, Sell, Return, Pay…) are full screens: back arrow top left (asks "Discard changes?"
-  once books are picked; the phone's back too), total and Save in the bottom bar. Give, Take and Sell books start with a Whose books switch (Own / Temple's / …); each pile keeps its own counts.
+  once books are picked; the phone's back too), total and Save in the bottom bar. Give, Sell and Move start with the shelf, then Whose books (each owner, then Own / Temple's); each pile and shelf keeps its own counts,
+  and Save records all of them (one entry per pile).
   Books are picked as in Book Distribution: language tags (ENG, KIDS, TAM, HIN, KAN, TEL, then A to Z), search by name or initials,
   common books first; the count is typed or set with − and +, up to what the pile holds. The whole catalogue (Buy, Take from Temple) folds rare books under "More books"; a pile lists all its books.
   Every screen shows all language tags: those with books there first, the rest greyed out after them; search only when there are more than 8 books.
 - **Book screens** (Stock, a person's stock, a shelf page): Whose books tabs (Own, Temple's, Pannaga's…; on a shelf, one per
-  owner by name, mine first, shown even when only one, so a Temple's pile reads as its owner's; elsewhere none when only one), then place tabs (Stock: In hand, each shelf, Cash with "To pay <person> · ₹";
+  owner by name, mine first, shown even when only one, so a Temple's pile reads as its owner's; elsewhere none when only one), then place tabs (Stock: each shelf, Cash with "To pay <person> · ₹";
   shelf: Own, Temple's), shown even when only one, except when the books are only in hand (or, on a shelf, only Own); then the picker's language
   tags, then that place's books. Each tab and language tag shows its book count in a blue tag (Cash shows ₹, and its sold books don't count in the pile's tab) (a row of tabs that runs out of room scrolls sideways, like the language tags). Pickers too: the Whose books switch and each language tag show what the pile holds; a language tag also shows how many are picked (solid blue). Tab, place and language carry over between screens.
-- A shelf keeps each owner's books by pile (own or Temple's); Take books from a shelf picks the owner ("Pannaga's", shown even when only one), then a second row Own / Temple's
-  (left out when that owner has only Own there); above them a "Taken by" dropdown (Me, then each person, then "Moved to" each other shelf) records the take for that person,
-  or moves the books to that shelf (still the owner's; no debt changes; History: "Moved Pannaga's from A to B").
-- **Chaitanya Center page**: Books here (by owner's name, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); not on the map.
+- A shelf keeps each owner's books by pile (own or Temple's); picking from a shelf shows the owner ("Pannaga's", shown even when only one), then a second row Own / Temple's
+  (left out when that owner has only Own there). Moving books to another shelf changes no debt (History: "Moved Pannaga's from A to B").
+- **Chaitanya Center page**: Books here (by owner's name, mine first), history (collapsed). Bar: Move books. In People it is the last row (square icon); not on the map.
 - **Entries look the same everywhere** (History, a person's or shelf's history, a Cash row): short rows under date headings, with
-  what happened, the book count and ₹, no book names. Tap a row for the entry's own screen: date, count, ₹ and all its books
+  what happened, the book count, the shelf and ₹, no book names. Tap a row for the entry's own screen: date, count, ₹ and all its books
   (language tags only when more than 8 titles). A Cash row with one payment opens it directly,
   and shows only the books that count in that pile (a payment can cover two piles; History has all of it).
 - **History**: my entries (and shelf takes I recorded for others), newest first; a give or distribute from someone else's pile says whose.
@@ -122,6 +124,7 @@ Done:
 - Supabase project of its own: Google sign-in (admins only; row rules), Postgres.
 - Tables: books; people (guests, plus Temple and Chaitanya Center rows); stock entries (kind, from, to, pile, sold, date, who recorded);
   stock lines (entry, book, count, price on that day). Each save goes through one database function, all or nothing.
+- A sale from a shelf, or books bought straight onto one, is one entry that names the shelf; the app replays it as two steps.
 - Balances are worked out in the browser from all entries.
 - Audit log trigger; "Saving…" and "No internet" messages; manifest, icons and service worker, as in Book Distribution.
   Install hint on the sign-in screen only.
@@ -135,4 +138,3 @@ Planned:
 
 - Link to the Book Distribution app: should its sales count as "Out" automatically?
 - Duplicate warning.
-- Selling at the Chaitanya Center (it would hold the sale cash for each owner until collected).
