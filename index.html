@@ -536,7 +536,7 @@ function picker(act) {
   // Taking from a shelf: who took (me first, then every other person), or another shelf they moved to; the entry names it.
   const takers = act == "take" && isShelf(person) ? [me, ...people().filter(p => p != TEMPLE), ...[...SHELVES].filter(s => s != person)] : [];
   const qs = opts.map(() => ({})); // each pile keeps its own counts when switching tabs
-  let opt = opts[0], q = qs[0], lang = null, find = "", more = false, seen = {};
+  let opt = opts[0], q = qs[0] || {}, lang = null, find = "", more = false, seen = {};
   // A full screen over the current one: back arrow (or the phone's back) leaves it, asking first if books are picked.
   const m = $(".app");
   picking = true;
@@ -594,7 +594,7 @@ function picker(act) {
     const main = here.filter(b => b.kind != "rare"), rare = here.filter(b => b.kind == "rare");
     const ul = bs => bs.length ? `<ul class="list pick">${bs.map(row).join("")}</ul>` : "";
     let html;
-    if (!here.length) html = `<ul class="list pick"><li class="empty">${opt ? "No book found" : "No books"}</li></ul>`;
+    if (!here.length) html = `<ul class="list pick"><li class="empty">${opt ? "No book found" : act == "give" || act == "out" ? "No books in hand" : "No books"}</li></ul>`;
     else if (!whole || find || !rare.length) html = ul([...main, ...rare]);
     else {
       const kept = rare.filter(b => q[b.id] || seen[b.id]); // folded, books already entered stay listed
