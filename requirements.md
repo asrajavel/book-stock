@@ -82,7 +82,7 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
 - **Stock**: Need to pay ₹, Need to get ₹;
   then my books as on every book screen (below): per pile, In hand, at each shelf, and Cash (still owed to that
   pile's person). Money from own books isn't tracked. Cash shows money rows, not books: Sold by me, one row per person who paid me, Paid to <person>;
-  they add up to "To pay <person>". Tap a row for its dates and books. Bar: Sell books, Buy books.
+  they add up to "To pay <person>". Tap a row for its entries. Bar: Sell books, Buy books.
 - **People**: a who-owes-whom map on top (money only, no shelves; in rows, whoever is owed above whoever owes them,
   so arrows point up from payer to payee with ₹; only those with an arrow; your arrows in blue; tap a person to open them), then each person with "You need to pay ₹ · N books", "You need to get ₹ · N books", or All clear.
 - **Person** (volunteer): one page. "Need to pay A · ₹" and "Need to get from A · ₹", each only when not empty, then one book screen:
@@ -102,9 +102,13 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
   (left out when that owner has only Own there); above them a "Taken by" dropdown (Me, then each person, then "Moved to" each other shelf) records the take for that person,
   or moves the books to that shelf (still the owner's; no debt changes; History: "Moved Pannaga's from A to B").
 - **Chaitanya Center page**: Books here (by owner's name, mine first), history (collapsed). Bar: Take books, Put books. In People it is the last row (square icon); not on the map.
+- **Entries look the same everywhere** (History, a person's or shelf's history, a Cash row): short rows under date headings, with
+  what happened, the book count and ₹, no book names. Tap a row for the entry's own screen: date, count, ₹ and all its books
+  (language tags only when more than 8 titles). A Cash row with one payment opens it directly,
+  and shows only the books that count in that pile (a payment can cover two piles; History has all of it).
 - **History**: my entries (and shelf takes I recorded for others), newest first; a give or distribute from someone else's pile says whose.
-  Each entry has a bin button: "Delete entry?" (a mistake is fixed by deleting it and entering it again; no edit). Not allowed when
-  later entries used its books (a pile would go below zero): "Can't delete", delete those first.
+  The entry screen's bar has "Delete entry" (bin icon), which asks first (a mistake is fixed by deleting it and entering it again; no edit).
+  Not allowed when later entries used its books (a pile would go below zero): "Can't delete", delete those first.
 
 ## Books
 

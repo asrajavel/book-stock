@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Book Stock">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 <div class="app std">
@@ -51,6 +51,10 @@ let photo = null, signedIn = null, ADMINS = []; // signedIn: who signed in; me: 
 const acct = () => `<button class="round" data-act="who" aria-label="Account">${myFace()}</button>`;
 const myFace = () => photo && me == signedIn ? `<img src="${photo}" alt="" referrerpolicy="no-referrer" data-i="${PEOPLE[me][0]}" onerror="this.replaceWith(this.dataset.i)">` : PEOPLE[me][0];
 let me = null, tab = "me", person = null;
+// Screens opened over a tab or a person, last on top: { cash: [holder, pile, by] } (a Cash row's entries) or { id, kind, of } (one entry;
+// of: the Cash row it was opened from, so only the books that count there show).
+// vlang: the language tag to go back to. histOpen: the History fold on a person or shelf page.
+let subs = [], histOpen = false;
 let picking = false, closePick = null; // a book picker screen is open
 
 const $ = s => document.querySelector(s);
@@ -157,7 +161,6 @@ const bookList = (o, noteFn = () => "") => `<ul class="list">${nz(o).sort(([a], 
 
 function phrase(e) {
   const P = i => PEOPLE[i];
-  const amt = rs(value(e.lines));
   if (isShelf(e.from) || isShelf(e.to)) {
     const whose = e.src == me ? "yours" : e.src == e.from ? "own books" : `${P(e.src)}'s`, sh = P(isShelf(e.to) ? e.to : e.from);
     if (e.kind == "lend" && isShelf(e.from) && isShelf(e.to)) return `Moved ${e.src == me ? "yours" : `${P(e.src)}'s`} from ${P(e.from)} to ${P(e.to)}`;
@@ -171,18 +174,30 @@ function phrase(e) {
     lend: pass ? (e.from == me ? `Passed ${P(e.src)}'s to ${P(e.to)}` : e.to == me ? `Got ${P(e.src)}'s from ${P(e.from)}` : `${P(e.from)} passed yours to ${P(e.to)}`)
       : (e.from == me ? `Gave ${P(e.to)}` : e.to == me ? `Took from ${P(e.from)}` : `${P(e.from)} gave ${P(e.to)}`) + whose,
     return: e.from == me ? `Returned to ${P(e.to)}` : `${P(e.from)} returned`,
-    pay: e.from == me ? `Paid ${P(e.to)} ${amt}` : `${P(e.from)} paid ${amt}`,
+    pay: e.from == me ? `Paid ${P(e.to)}` : `${P(e.from)} paid${e.to == me ? "" : ` ${P(e.to)}`}`,
     add: "Bought books",
-    out: e.from == me ? "Sold" + whose : `${P(e.from)} sold yours`,
+    out: e.from == me ? "Sold" + whose : `${P(e.from)} sold ${e.src == me ? "yours" : e.src == e.from ? "own books" : `${P(e.src)}'s`}`,
   }[e.kind];
 }
 // Collapsed history for Person and Center pages (the History tab shows it open)
-const hist = list => `<details class="hist"><summary><h2>History · ${list.length}</h2></summary>${historyList(list)}</details>`;
-const historyLine = e => `<div class="info"><div class="name">${day(e.date)} · ${phrase(e)}</div><div class="sub">${books(e.lines)}</div></div>`;
+const hist = list => `<details class="hist"${histOpen ? " open" : ""}><summary><h2>History · ${list.length}</h2></summary>${historyList(list)}</details>`;
+// One look for entries everywhere (History, a person's or shelf's history, a Cash row): short rows under date headings, no
+// book names; a tap opens the whole entry. lines: the part of the entry that counts here (a payment can cover two piles).
+const entryLine = (e, lines = e.lines) => `<div class="info"><div class="name">${phrase(e)}</div><div class="sub num">${nb(count(lines))}</div></div><div class="end"><strong class="num">${rs(value(lines))}</strong></div>`;
+function entryList(list) { // [[entry, lines]], oldest first
+  const days = [];
+  for (const [e, lines] of list.slice().reverse()) {
+    const d = day(e.date);
+    if (days.at(-1)?.[0] != d) days.push([d, []]);
+    days.at(-1)[1].push(`<li><button class="row" data-entry="${e.id}" data-kind="${e.kind}">${entryLine(e, lines)}</button></li>`);
+  }
+  return days.map(([d, rows]) => `<h2 class="day">${d}</h2><ul class="list entries">${rows.join("")}</ul>`).join("") || `<p class="empty">Nothing yet</p>`;
+}
 const TRASH = `<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>`;
-const historyList = list => `<ul class="list">${list.slice().reverse().map(e => `<li class="row">${historyLine(e)}
-  <button class="round del" data-entry="${e.id}" aria-label="Delete entry">${TRASH}</button></li>`).join("")
-  || `<li class="empty">Nothing yet</li>`}</ul>`;
+const historyList = list => entryList(list.map(e => [e]));
+const BACK = `<button class="round" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>`;
+const findEntry = u => entries.find(e => e.id == u.id && e.kind == u.kind);
+const cashOf = ([h, s, by]) => byWho(h, s)[by];
 
 // Who-owes-whom map: money only, in rows. Whoever is owed sits above whoever owes them, so arrows point up.
 // Shelves are not on it (their book counts are in the list below).
@@ -314,6 +329,20 @@ function stockGroups(h) {
 const stockHtml = h => pilesHtml(stockGroups(h));
 
 const VIEWS = {
+  entry() { // one entry, all its books; a short one shows them together, else by language tag as on every book screen
+    const u = subs.at(-1), e = findEntry(u), lines = (u.of && cashOf(u.of)?.find(f => f.e == e)?.lines) || e.lines;
+    const few = nz(lines).length <= 8, L = few ? null : langs([lines]);
+    return {
+      html: `<div class="top">${BACK}<h1>${phrase(e)}</h1></div>
+        <p class="muted esub num">${day(e.date)} · ${nb(count(lines))} · ${rs(value(lines))}</p>
+        ${few ? bookList(lines) : L.row + bookList(L.only(lines))}`,
+      bar: `<button class="btn del wide" data-del="${e.id}">${TRASH}Delete entry</button>`,
+    };
+  },
+  cash() { // a Cash row's entries
+    const [h, s, by] = subs.at(-1).cash;
+    return { html: `<div class="top">${BACK}<h1>${cashLabel(h, s, by)}</h1></div>${entryList(cashOf([h, s, by]).map(f => [f.e, f.lines]))}` };
+  },
   me() {
     const iOwe = people().reduce((t, p) => t + value(owedBy(p, me)), 0);
     const owed = people().reduce((t, p) => t + value(owedBy(me, p)), 0);
@@ -388,7 +417,9 @@ const ACTS = {
 
 let lastTi = -1;
 function render() {
-  const v = VIEWS[isShelf(person) ? "center" : person != null ? "person" : tab]();
+  let gone = false; // the entry on screen was deleted: back to the list under it, where it was scrolled
+  while (subs.length && !(subs.at(-1).cash ? cashOf(subs.at(-1).cash) : findEntry(subs.at(-1)))) { popSub(); gone = true; }
+  const v = VIEWS[subs.length ? (subs.at(-1).cash ? "cash" : "entry") : isShelf(person) ? "center" : person != null ? "person" : tab]();
   const was = $(".vchips [aria-pressed=true]")?.offsetLeft, sl = $(".vchips")?.scrollLeft;
   const segSl = [...document.querySelectorAll("#view .seg")].map(r => r.scrollLeft);
   $("#view").innerHTML = v.html;
@@ -410,15 +441,16 @@ function render() {
   if (lastTi >= 0 && lastTi != i && !still.matches) // the tab indicator slides from the last tab to this one
     $(".ind").animate([{ transform: `translateX(${(lastTi - i) * 100}%)` }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.2, .8, .2, 1)" });
   lastTi = i;
+  if (gone) scrollTo(0, scrolls[scrKey()] || 0);
   syncBack();
   // A reload comes back to the same screen (as in Book Distribution); an open picker comes back as the screen under it.
-  try { sessionStorage.setItem("at", JSON.stringify({ me, tab, person, vpile, vplace, vlang })); } catch {}
+  try { sessionStorage.setItem("at", JSON.stringify({ me, tab, person, subs, histOpen, vpile, vplace, vlang })); } catch {}
 }
 // A new screen, as in Book Distribution: deeper slides in from the right, back slides out, tabs fade (where the browser has
 // View Transitions), and it starts at the top; back returns to where that screen was scrolled. Redraws of the same screen (after a save) keep the scroll.
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const scrolls = {}; // where each screen was scrolled when last left
-const scrKey = () => picking ? "pick" : person ?? tab;
+const scrKey = () => picking ? "pick" : subs.length ? JSON.stringify([subs.at(-1).cash, subs.at(-1).id, subs.at(-1).kind]) : person ?? tab;
 history.scrollRestoration = "manual"; // else the browser's own restore, on our back/forward steps, moves the screen again
 function go(dir, change) {
   scrolls[scrKey()] = scrollY;
@@ -430,7 +462,10 @@ function go(dir, change) {
 // Phone back (Android swipe or button, iPhone edge swipe): closes a popup, else does what the screen's back arrow does,
 // else returns to My stock. One history entry stands for "somewhere to go back to"; on My stock there is none, so back leaves the app.
 const backAct = () => $(".modal") ? () => unmodal($(".modal")) : picking ? closePick
-  : person != null ? () => go("back", () => { person = null; render(); }) : me != null && tab != "me" ? () => go("fade", () => { tab = "me"; person = null; render(); }) : null;
+  : subs.length ? () => go("back", () => { popSub(); render(); })
+  : person != null ? () => go("back", () => { person = null; histOpen = false; render(); }) : me != null && tab != "me" ? () => go("fade", () => { tab = "me"; person = null; render(); }) : null;
+const openSub = u => go("fwd", () => { const k = scrKey(); subs.push({ ...u, vlang }); if (scrKey() == k) subs.pop(); render(); }); // a double tap opens it once
+const popSub = () => { if (subs.length) vlang = subs.pop().vlang; };
 // After a back the guard entry is still there ahead of us (ahead): step forward onto it instead of adding one. Android Chrome
 // skips entries added without a tap, so re-adding it inside popstate made the next back leave the app.
 let guard = false, skip = 0, ahead = false; // skip: our own forward/back steps still to arrive
@@ -629,30 +664,29 @@ function picker(act) {
     ev.target.disabled = true;
     const ok = await save(sb.rpc("save_entry", { p_kind: e.kind, p_from: e.from ?? null, p_to: e.to ?? null, p_src: e.src ?? null, p_sub: e.sub ?? null,
       p_sold: !!e.sell, p_lines: pos(e.lines).map(([id, n]) => ({ book_id: +id, qty: n })) }), // sell: sold and paid in one entry
-      () => { close(); return `${phrase(e)}: ${books(e.lines)}`; }, ev.target);
+      () => { close(); return `${phrase(e)} · ${nb(count(e.lines))} · ${rs(value(e.lines))}`; }, ev.target);
     if (!ok) ev.target.disabled = false;
   };
 }
 
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-tab],[data-person],[data-back],[data-act],[data-entry],[data-lang],[data-pile],[data-place],[data-cash]");
+  const t = e.target.closest("[data-tab],[data-person],[data-back],[data-act],[data-entry],[data-del],[data-lang],[data-pile],[data-place],[data-cash]");
   if (!t || t.closest(".modal") || picking) return;
-  if (t.dataset.tab) return go("fade", () => { tab = t.dataset.tab; person = null; render(); });
+  if (t.dataset.tab) return go("fade", () => { while (subs.length) popSub(); tab = t.dataset.tab; person = null; histOpen = false; render(); });
   else if (t.dataset.person) return go("fwd", () => { person = +t.dataset.person; render(); });
   else if (t.dataset.lang) vlang = t.dataset.lang;
   else if (t.dataset.pile) vpile = t.dataset.pile;
   else if (t.dataset.place) vplace = t.dataset.place;
-  else if (t.dataset.cash) { // a money row: its dates and books
-    const [h, s, by] = t.dataset.cash.split(",");
-    return modal(`<h3>${cashLabel(+h, +s, by)}</h3><ul class="list cashlist">${byWho(+h, +s)[by].slice().reverse().map(f => `<li class="row"><div class="info"><div class="name">${day(f.e.date)}</div>
-      <div class="sub">${books(f.lines)}</div></div><div class="end"><strong class="num">${rs(value(f.lines))}</strong></div></li>`).join("")}</ul><button class="btn soft" data-x>OK</button>`);
-  }
-  else if (t.hasAttribute("data-back")) return go("back", () => { person = null; render(); });
-  else if (t.dataset.entry) { // delete an entry (to fix a mistake: delete it, then enter it again)
-    const id = +t.dataset.entry, rows = entries.filter(x => x.id == id); // a Pay cash entry shows as its sale and its payment
+  else if (t.dataset.cash) { // a money row: its entries, or straight to the entry when it is the only one
+    const [h, s, by] = t.dataset.cash.split(","), cash = [+h, +s, by], [f, more] = cashOf(cash);
+    return openSub(more ? { cash } : { id: f.e.id, kind: f.e.kind, of: cash });
+  } else if (t.dataset.entry) return openSub({ id: +t.dataset.entry, kind: t.dataset.kind, of: subs.at(-1)?.cash });
+  else if (t.hasAttribute("data-back")) return backAct()?.();
+  else if (t.dataset.del) { // delete an entry (to fix a mistake: delete it, then enter it again)
+    const id = +t.dataset.del, rows = entries.filter(x => x.id == id); // a Pay cash entry shows as its sale and its payment
     if (below(entries.filter(x => x.id != id)) > below(entries)) return modal(`<h3>Can't delete</h3>
       <p class="muted">Some of these books were given or sold later. Delete those entries first.</p><button class="btn soft" data-x>OK</button>`);
-    const d = modal(`<h3>Delete entry?</h3><ul class="list">${rows.map(x => `<li class="row">${historyLine(x)}</li>`).join("")}</ul>
+    const d = modal(`<h3>Delete entry?</h3><ul class="list">${rows.map(x => `<li class="row">${entryLine(x)}</li>`).join("")}</ul>
       <div class="two"><button class="btn soft" data-x>Cancel</button><button class="btn danger" data-go>Delete</button></div>`);
     const go = d.querySelector("[data-go]");
     go.onclick = async () => { go.disabled = true; if (!await save(sb.rpc("delete_entry", { p_entry: id }), () => { unmodal(d); return "Deleted"; }, go)) go.disabled = false; };
@@ -686,6 +720,10 @@ document.addEventListener("click", e => {
   } else return go("fwd", () => { picker(t.dataset.act); syncBack(); });
   render();
 });
+
+document.addEventListener("toggle", e => { // keep History open when coming back from an entry (toggle doesn't bubble)
+  if (e.target.matches?.(".hist") && e.target.isConnected) histOpen = e.target.open;
+}, true);
 
 // ---------- Supabase ----------
 const GOOGLE = '<svg class="g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z"/><path fill="#4285F4" d="M46.980 24.550c0-1.570-.150-3.090-.380-4.550H24v9.020h12.940c-.580 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#FBBC05" d="M10.530 28.590c-.480-1.450-.760-2.990-.760-4.590s.270-3.140.760-4.590l-7.980-6.190C.920 16.460 0 20.120 0 24c0 3.880.920 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg>'; // Google's own "G" logo, as its sign-in button guidelines ask
@@ -784,7 +822,7 @@ async function boot() {
   if (data[0].is_admin && ADMINS.includes(+localStorage.as)) me = +localStorage.as; // last view chosen
   let at = {}; try { at = JSON.parse(sessionStorage.getItem("at") || "{}"); } catch {}
   if (at.me === me && ["me", "people", "history"].includes(at.tab) && (at.person == null || PEOPLE[at.person] != null))
-    ({ tab, person, vpile, vplace, vlang } = at);
+    ({ tab, person, subs = [], histOpen = false, vpile, vplace, vlang } = at);
   $(".tabs").style.display = "";
   render();
 }
