@@ -310,14 +310,14 @@ body:has(.app.std) { background: var(--bg); }
 }
 
 /* pressed (as in Book Distribution): darkens at once under the finger, fades back on release */
-.std :is(.btn, .round, .link, .hlink, .step button, .seg button, .chip, .tabs button, .list button.row, summary, svg [data-person]) {
+.std :is(.btn, .round, .link, .hlink, .install button, .step button, .seg button, .chip, .tabs button, .list button.row, summary, svg [data-person]) {
   transition: background-color .25s, filter .25s, opacity .25s, transform .1s ease-out; }
-.std :is(.btn, .round, .link, .hlink, .step button, .seg button, .chip, .tabs button, .list button.row, summary, svg [data-person]):active { transition-duration: 0s, 0s, 0s, .1s; }
+.std :is(.btn, .round, .link, .hlink, .install button, .step button, .seg button, .chip, .tabs button, .list button.row, summary, svg [data-person]):active { transition-duration: 0s, 0s, 0s, .1s; }
 .std .btn:active:not(:disabled) { filter: brightness(.88); }
 .std .round:active { background: var(--fill); }
 .std .top .round:active { filter: brightness(.88); }
 .std .step button:active:not(:disabled) { background: var(--accent-soft); }
-.std :is(.link, .hlink, .seg button, .chip, .tabs button, summary, svg [data-person]):active:not(:disabled) { opacity: .5; }
+.std :is(.link, .hlink, .install button, .seg button, .chip, .tabs button, summary, svg [data-person]):active:not(:disabled) { opacity: .5; }
 
 /* real app additions */
 .map .lmap { height: 340px; }
@@ -335,6 +335,9 @@ body:has(.app.std) { background: var(--bg); }
 .leaflet-tooltip.n { padding: 0 4px; border: 0; background: transparent; box-shadow: none; color: #000; font-weight: 700; font-size: 13px; }
 .leaflet-tooltip.n::before { display: none; }
 .center p { margin: 0; }
+.install { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--fg); font-size: 15px; }
+.install p { flex: 1; margin: 0; }
+.install button { border: 0; background: none; color: var(--muted); font-size: 20px; padding: 0 4px; }
 
 /* Book Stock */
 .tile { display: block; text-align: left; border: 0; background: var(--surface); border-radius: 12px; padding: 10px 14px; }
