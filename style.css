@@ -396,3 +396,7 @@ html { overscroll-behavior-y: contain; } /* no browser pull-to-refresh (a full r
 .ptr.spin .head { display: none; }
 @keyframes ptrspin { from { rotate: 0deg; } to { rotate: 360deg; } }
 @keyframes ptrdash { 0% { stroke-dasharray: 1 60; stroke-dashoffset: 0; } 50% { stroke-dasharray: 36 60; stroke-dashoffset: -12; } 100% { stroke-dasharray: 36 60; stroke-dashoffset: -50; } }
+
+/* Cash row details: long lists scroll inside the dialog, books wrap. */
+.cashlist { max-height: 55vh; overflow-y: auto; }
+.std .cashlist .row .sub { white-space: normal; }

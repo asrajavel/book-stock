@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Book Stock">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
 <div class="app std">
@@ -78,14 +78,20 @@ const sumOf = list => list.reduce((acc, o) => { for (const [k, n] of Object.entr
 
 // Replays all entries into hold[p][src][book] (p's pile owed to src; src == p is own)
 // and loans[a][b][src][book] (b has from a, out of a's pile src).
+// cash[p][src]: the money p's pile src made and paid on: { by: who sold or paid p ("paid": p paid src), e: entry, lines }.
 function state() {
-  const hold = {}, loans = {};
+  const hold = {}, loans = {}, cash = {};
   const get = (o, ...k) => k.reduce((x, key) => x[key] ??= {}, o);
   const bump = (o, bk, n) => o[bk] = (o[bk] || 0) + n;
   const keys = (e, byS) => e.sub != null ? [String(e.sub)] : Object.keys(byS); // taking from a shelf names the owner's pile there
+  const flow = (p, src, by, e, bk, n) => { // one row per entry, whatever its books
+    const list = get(cash, p); let f = (list[src] ??= []).find(f => f.e == e && f.by == by);
+    if (!f) list[src].push(f = { by, e, lines: {} });
+    bump(f.lines, bk, n);
+  };
   for (const e of entries) for (const [bk, n] of Object.entries(e.lines)) {
     if (e.kind == "add") bump(get(hold, e.to, e.to), bk, n);
-    if (e.kind == "out") bump(get(hold, e.from, e.src), bk, -n);
+    if (e.kind == "out") { bump(get(hold, e.from, e.src), bk, -n); flow(e.from, e.src, e.from, e, bk, n); }
     if (e.kind == "lend" && e.src != e.from && e.src != TEMPLE) { // pass on someone else's books: the debt moves to the new holder
       bump(get(hold, e.from, e.src), bk, -n); bump(get(hold, e.to, e.src), bk, n);
       const byS = get(loans, e.src, e.from); let left = n;
@@ -96,12 +102,13 @@ function state() {
       for (const s of keys(e, byS)) { // ponytail: settles the lender's piles in id order; real app could go oldest first
         const k = Math.min(left, byS[s]?.[bk] || 0); if (!k) continue;
         byS[s][bk] -= k; left -= k;
-        if (e.kind == "return") bump(get(hold, e.to, s), bk, k);
+        if (e.kind == "return") bump(get(hold, e.to, s), bk, k); else flow(e.to, s, e.from, e, bk, k);
       }
+      if (e.kind == "pay" && n > left) flow(e.from, e.to, "paid", e, bk, n - left);
       if (e.kind == "return") bump(get(hold, e.from, e.to), bk, -n); // pay moves no books: only sold books can be paid for
     }
   }
-  return { hold, loans };
+  return { hold, loans, cash };
 }
 const S = () => state();
 // Book counts below zero in any pile if entries were only `list` (deleting an entry must not leave books "Missing an entry").
@@ -264,30 +271,43 @@ function owes(p) {
 }
 
 // Book screens (Stock, a person's stock, a shelf page): Whose books tabs (when more than one), then place tabs (In hand, a shelf,
-// Sold; none when the books are only in hand), then the language tags, then that place's books.
-// groups: [key, label, places [[key, label, books, note]]]. Tab, place and language carry over between screens.
+// Cash; none when the books are only in hand), then the language tags, then that place's books (Cash: money rows, no books).
+// groups: [key, label, places [[key, label, books, note, after, money rows]]]. Tab, place and language carry over between screens.
 let vpile = null, vplace = null;
 function pilesHtml(groups, always) { // always: show the whose-books tab even when only one (a shelf: always by owner's name)
   if (!groups.length) return `<p class="empty">No books</p>`;
   const seg = (attr, list, on, n) => `<div class="seg vtabs" role="group">${list.map(x => `<button data-${attr}="${x[0]}" aria-pressed="${x[0] == on}"><span>${x[1]}</span>${num(n(x))}</button>`).join("")}</div>`;
-  const inPile = ([, , places]) => places.reduce((t, [, , o]) => t + count(o), 0);
+  const inPile = ([, , places]) => places.reduce((t, [, , o, , , money]) => t + (money ? 0 : count(o)), 0);
   const [key, , places] = groups.find(([k]) => k == vpile) || groups[0];
-  const [pk, , o, note = "", after = ""] = places.find(([k]) => k == vplace) || places[0], L = langs([o]);
-  return (groups.length > 1 || always ? seg("pile", groups, key, inPile) : "") + (places.length > 1 || !["hand", "own"].includes(pk) ? seg("place", places, pk, ([, , o]) => count(o)) : "")
-    + L.row + note + bookList(L.only(o)) + after;
+  const [pk, , o, note = "", after = "", money] = places.find(([k]) => k == vplace) || places[0], L = langs([o]);
+  return (groups.length > 1 || always ? seg("pile", groups, key, inPile) : "") + (places.length > 1 || !["hand", "own"].includes(pk) ? seg("place", places, pk, ([, , o, , , money]) => money ? rs(value(o)) : count(o)) : "")
+    + (money ? note + money : L.row + note + bookList(L.only(o)) + after);
 }
 // An owner's books on a shelf, by the owner's pile they came from: { own or Temple: books }.
 const atShelf = (st, shelf, owner) => (st.loans[owner] || {})[shelf] || {};
 const ownFirst = owner => ([a], [b]) => (a != owner) - (b != owner) || a - b;
-// A holder's stock: one tab per pile (Own, Temple's, Pannaga's…) with its books in hand, at each shelf, and sold
-// (the cash still owed to that pile's person; own books' money isn't tracked).
+// A holder's stock: one tab per pile (Own, Temple's, Pannaga's…) with its books in hand, at each shelf, and Cash
+// (what is still to pay that pile's person for sold books; own books' money isn't tracked).
+// Cash rows of holder h's pile s: sold by h, then one per person who paid h, then what h paid on. They add up to the amount to pay.
+const byWho = (h, s) => ((S().cash[h] || {})[s] || []).reduce((g, f) => { (g[f.by] ??= []).push(f); return g; }, {});
+const cashLabel = (h, s, by) => by == "paid" ? `Paid to ${who(s)}` : by == h ? `Sold by ${h == me ? "me" : PEOPLE[h]}` : `${by == me ? "You" : PEOPLE[by]} paid`;
+const signed = n => (n < 0 ? "− " : "+ ") + rs(Math.abs(n));
+function cashRows(h, s, total) {
+  const rank = by => by == h ? 0 : by == "paid" ? 2 : 1;
+  const rows = Object.entries(byWho(h, s)).sort(([a], [b]) => rank(a) - rank(b) || a - b)
+    .map(([by, fs]) => [by, fs.reduce((t, f) => t + value(f.lines), 0) * (by == "paid" ? -1 : 1)]);
+  const gap = total - rows.reduce((t, [, n]) => t + n, 0); // a pile below zero
+  const end = n => `<div class="end"><strong class="num">${signed(n)}</strong></div>`;
+  return `<ul class="list">${rows.map(([by, n]) => `<li><button class="row" data-cash="${h},${s},${by}"><div class="info"><div class="name">${cashLabel(h, s, by)}</div></div>${end(n)}</button></li>`).join("")}${
+    gap ? `<li class="row"><div class="info"><div class="name due">Missing an entry</div></div>${end(gap)}</li>` : ""}</ul>`;
+}
 function stockGroups(h) {
   const st = S(), hold = st.hold[h] || {};
   const groups = PEOPLE.map((_, s) => [s]).filter(([s]) => !isShelf(s)).sort(ownFirst(h)).map(([s]) => {
     const sold = s == h ? {} : soldOf(h, s);
     return ["p" + s, pileName(h, s), [["hand", "In hand", hold[s] || {}],
       ...[...SHELVES].map(sh => ["s" + sh, PEOPLE[sh], atShelf(st, sh, h)[s] || {}]),
-      ["sold", "Sold", sold, `<p class="owe">To pay ${who(s)} · ${rs(value(sold))}</p>`]].filter(([, , o]) => nz(o).length)];
+      ["sold", "Cash", sold, `<p class="owe">To pay ${who(s)} · ${rs(value(sold))}</p>`, "", count(sold) ? cashRows(h, s, value(sold)) : ""]].filter(([, , o]) => nz(o).length)];
   }).filter(([, , places]) => places.length);
   return groups;
 }
@@ -615,13 +635,18 @@ function picker(act) {
 }
 
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-tab],[data-person],[data-back],[data-act],[data-entry],[data-lang],[data-pile],[data-place]");
+  const t = e.target.closest("[data-tab],[data-person],[data-back],[data-act],[data-entry],[data-lang],[data-pile],[data-place],[data-cash]");
   if (!t || t.closest(".modal") || picking) return;
   if (t.dataset.tab) return go("fade", () => { tab = t.dataset.tab; person = null; render(); });
   else if (t.dataset.person) return go("fwd", () => { person = +t.dataset.person; render(); });
   else if (t.dataset.lang) vlang = t.dataset.lang;
   else if (t.dataset.pile) vpile = t.dataset.pile;
   else if (t.dataset.place) vplace = t.dataset.place;
+  else if (t.dataset.cash) { // a money row: its dates and books
+    const [h, s, by] = t.dataset.cash.split(",");
+    return modal(`<h3>${cashLabel(+h, +s, by)}</h3><ul class="list cashlist">${byWho(+h, +s)[by].slice().reverse().map(f => `<li class="row"><div class="info"><div class="name">${day(f.e.date)}</div>
+      <div class="sub">${books(f.lines)}</div></div><div class="end"><strong class="num">${rs(value(f.lines))}</strong></div></li>`).join("")}</ul><button class="btn soft" data-x>OK</button>`);
+  }
   else if (t.hasAttribute("data-back")) return go("back", () => { person = null; render(); });
   else if (t.dataset.entry) { // delete an entry (to fix a mistake: delete it, then enter it again)
     const id = +t.dataset.entry, rows = entries.filter(x => x.id == id); // a Pay cash entry shows as its sale and its payment

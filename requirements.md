@@ -80,8 +80,9 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
 ## Screens
 
 - **Stock**: Need to pay ₹, Need to get ₹;
-  then my books as on every book screen (below): per pile, In hand, at each shelf, and Sold (cash still owed to that
-  pile's person). Money from own books isn't tracked. Bar: Sell books, Buy books.
+  then my books as on every book screen (below): per pile, In hand, at each shelf, and Cash (still owed to that
+  pile's person). Money from own books isn't tracked. Cash shows money rows, not books: Sold by me, one row per person who paid me, Paid to <person>;
+  they add up to "To pay <person>". Tap a row for its dates and books. Bar: Sell books, Buy books.
 - **People**: a who-owes-whom map on top (money only, no shelves; in rows, whoever is owed above whoever owes them,
   so arrows point up from payer to payee with ₹; only those with an arrow; your arrows in blue; tap a person to open them), then each person with "You need to pay ₹ · N books", "You need to get ₹ · N books", or All clear.
 - **Person** (volunteer): one page. "Need to pay A · ₹" and "Need to get from A · ₹", each only when not empty, then one book screen:
@@ -94,9 +95,9 @@ All entries: kind, from, to, date, books (title + language, count); Lend and Out
   common books first; the count is typed or set with − and +, up to what the pile holds. The whole catalogue (Buy, Take from Temple) folds rare books under "More books"; a pile lists all its books.
   Every screen shows all language tags: those with books there first, the rest greyed out after them; search only when there are more than 8 books.
 - **Book screens** (Stock, a person's stock, a shelf page): Whose books tabs (Own, Temple's, Pannaga's…; on a shelf, one per
-  owner by name, mine first, shown even when only one, so a Temple's pile reads as its owner's; elsewhere none when only one), then place tabs (Stock: In hand, each shelf, Sold with "To pay <person> · ₹";
+  owner by name, mine first, shown even when only one, so a Temple's pile reads as its owner's; elsewhere none when only one), then place tabs (Stock: In hand, each shelf, Cash with "To pay <person> · ₹";
   shelf: Own, Temple's), shown even when only one, except when the books are only in hand (or, on a shelf, only Own); then the picker's language
-  tags, then that place's books. Each tab and language tag shows its book count in a blue tag (a row of tabs that runs out of room scrolls sideways, like the language tags). Pickers too: the Whose books switch and each language tag show what the pile holds; a language tag also shows how many are picked (solid blue). Tab, place and language carry over between screens.
+  tags, then that place's books. Each tab and language tag shows its book count in a blue tag (Cash shows ₹, and its sold books don't count in the pile's tab) (a row of tabs that runs out of room scrolls sideways, like the language tags). Pickers too: the Whose books switch and each language tag show what the pile holds; a language tag also shows how many are picked (solid blue). Tab, place and language carry over between screens.
 - A shelf keeps each owner's books by pile (own or Temple's); Take books from a shelf picks the owner ("Pannaga's", shown even when only one), then a second row Own / Temple's
   (left out when that owner has only Own there); above them a "Taken by" dropdown (Me, then each person, then "Moved to" each other shelf) records the take for that person,
   or moves the books to that shelf (still the owner's; no debt changes; History: "Moved Pannaga's from A to B").
