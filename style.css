@@ -15,6 +15,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--te
 /* App-like: long-press doesn't select labels (and open Chrome's word search); typing fields still do. */
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea { -webkit-user-select: text; user-select: text; }
+html { -webkit-tap-highlight-color: transparent; } /* no browser flash on a tap: see "pressed" below */
 button { touch-action: manipulation; } /* fast taps on + don't zoom the page (iPhone) */
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -163,7 +164,7 @@ button.addp { border: 0; }
   .modal:not(.still) .card { animation: pop-in .24s cubic-bezier(.2, .8, .2, 1); }
   .toast:not([hidden]) { animation: toast-in .24s cubic-bezier(.2, .8, .2, 1); }
   .toast.out { opacity: 0; translate: 0 8px; transition: opacity .2s, translate .2s; }
-  output.bump { animation: bump .2s ease-out; }
+  :is(output, .hrs).bump { animation: bump .2s ease-out; }
   .row.flash { animation: flash 1.4s ease-out; }
 }
 @keyframes vt-in-right { from { transform: translateX(100%); } }
@@ -307,6 +308,16 @@ body:has(.app.std) { background: var(--bg); }
 @media (prefers-reduced-motion: no-preference) {
   .std .step output { transition: background-color .15s ease-out, color .15s ease-out; }
 }
+
+/* pressed (as in Book Distribution): darkens at once under the finger, fades back on release */
+.std :is(.btn, .round, .link, .hlink, .install button, .step button, .seg button, .chip, .tabs button, .list button.row, summary, svg [data-person]) {
+  transition: background-color .25s, filter .25s, opacity .25s, transform .1s ease-out; }
+.std :is(.btn, .round, .link, .hlink, .install button, .step button, .seg button, .chip, .tabs button, .list button.row, summary, svg [data-person]):active { transition-duration: 0s, 0s, 0s, .1s; }
+.std .btn:active:not(:disabled) { filter: brightness(.88); }
+.std .round:active { background: var(--fill); }
+.std .top .round:active { filter: brightness(.88); }
+.std .step button:active:not(:disabled) { background: var(--accent-soft); }
+.std :is(.link, .hlink, .install button, .seg button, .chip, .tabs button, summary, svg [data-person]):active:not(:disabled) { opacity: .5; }
 
 /* real app additions */
 .map .lmap { height: 340px; }

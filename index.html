@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Book Stock">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div class="app std">
@@ -396,10 +396,14 @@ function render() {
   try { sessionStorage.setItem("at", JSON.stringify({ me, tab, person, vpile, vplace, vlang })); } catch {}
 }
 // A new screen, as in Book Distribution: deeper slides in from the right, back slides out, tabs fade (where the browser has
-// View Transitions), and it starts at the top. Redraws of the same screen (after a save) keep the scroll.
+// View Transitions), and it starts at the top; back returns to where that screen was scrolled. Redraws of the same screen (after a save) keep the scroll.
 const still = matchMedia("(prefers-reduced-motion: reduce)");
+const scrolls = {}; // where each screen was scrolled when last left
+const scrKey = () => picking ? "pick" : person ?? tab;
+history.scrollRestoration = "manual"; // else the browser's own restore, on our back/forward steps, moves the screen again
 function go(dir, change) {
-  const show = () => { change(); scrollTo(0, 0); };
+  scrolls[scrKey()] = scrollY;
+  const show = () => { change(); scrollTo(0, dir == "back" ? scrolls[scrKey()] || 0 : 0); };
   if (!document.startViewTransition || still.matches) return show();
   document.documentElement.dataset.nav = dir;
   document.startViewTransition(show);
@@ -575,24 +579,25 @@ function picker(act) {
   m.querySelector("#pick-list").onclick = e => {
     if (e.target.closest("[data-more]")) { more = !more; seen = {}; return list(); }
     const b = e.target.closest("[data-d]"); if (!b) return;
-    const r = b.closest("[data-id]");
-    setCount(r, (q[r.dataset.id] || 0) + +b.dataset.d);
-    r.outerHTML = row(B(r.dataset.id));
+    const r = b.closest("[data-id]"), box = r.querySelector(".hrs");
+    box.value = setCount(r, (q[r.dataset.id] || 0) + +b.dataset.d);
+    box.classList.remove("bump"); void box.offsetWidth; box.classList.add("bump"); // restart it on every tap
   };
   // Typed count: digits only, at most the pile's count; empty is 0 (shown once the box loses focus).
   m.querySelector("#pick-list").oninput = e => {
     const r = e.target.closest("[data-id]"); if (!r || !e.target.matches(".hrs")) return;
     const n = setCount(r, +e.target.value.replace(/\D/g, "") || 0);
     if (e.target.value !== "" && +e.target.value !== n) e.target.value = n;
-    r.querySelector('[data-d="-1"]').disabled = !n; r.querySelector(".plus").disabled = n >= opt.limits[r.dataset.id];
-    r.classList.toggle("on", !!n);
   };
   m.querySelector("#pick-list").addEventListener("focusout", e => { const r = e.target.closest("[data-id]"); if (r && e.target.matches(".hrs")) e.target.value = q[r.dataset.id] || 0; });
   m.querySelector("#pick-list").addEventListener("focusin", e => { if (e.target.matches(".hrs")) e.target.select(); });
+  // Changes only this row and the counts and total that include it: no redraw, so covers don't blink and a quick second tap isn't lost.
   const setCount = (r, n) => {
     const id = r.dataset.id;
-    q[id] = Math.max(0, Math.min(opt.limits[id], n));
-    if (!q[id]) delete q[id];
+    q[id] = n = Math.max(0, Math.min(opt.limits[id], n));
+    if (!n) delete q[id];
+    r.classList.toggle("on", !!n);
+    r.querySelector('[data-d="-1"]').disabled = !n; r.querySelector(".plus").disabled = n >= opt.limits[id];
     const mb = m.querySelector("[data-more]");
     if (mb) { const k = count(Object.fromEntries(pos(q).filter(([x]) => B(x).kind == "rare" && tagOf(B(x)) == lang)));
       mb.textContent = (more ? "Fewer books" : "More books") + (k ? ` · ${k}` : ""); }
