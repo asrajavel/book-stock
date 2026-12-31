@@ -9,5 +9,6 @@ Read `requirements.md` first; it is the source of truth. Keep it small: final de
   (needs `.env.local`, git-ignored: SUPABASE_SECRET_KEY, DEV_EMAIL).
 - Backup: schema `backup_20261207` in the Supabase project holds every table as of 2026-12-07 (before others tried the app;
   not visible to the app). `restore.sql` puts all tables back from it, audit log included. Same project only: no off-site copy yet.
+- `import/`: temple request lists as CSVs (see its `README.md`); compare against these instead of re-reading screenshots.
 - The parked earlier design is `../book distribution/archive/stock/stock-requirements.md`.
 - Same rules as Book Distribution: mobile first, very little text, no alert/confirm/prompt (use `.modal`), main action in the bottom bar.
