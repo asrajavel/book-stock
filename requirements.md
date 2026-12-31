@@ -118,7 +118,8 @@ Done:
 - Tables: books; people (guests, plus Temple and Chaitanya Center rows); stock entries (kind, from, to, pile, sold, date, who recorded);
   stock lines (entry, book, count, price on that day). Each save goes through one database function, all or nothing.
 - Balances are worked out in the browser from all entries.
-- Audit log trigger; "Saving…" and "No internet" messages; manifest, icons, service worker and install hint, as in Book Distribution.
+- Audit log trigger; "Saving…" and "No internet" messages; manifest, icons and service worker, as in Book Distribution.
+  No install banner (install from the browser menu).
 
 Planned:
 
